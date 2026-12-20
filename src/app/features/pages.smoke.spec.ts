@@ -47,6 +47,46 @@ const SHOP = {
   receipt_social: '@kovaisbrewcafe', is_active: true,
 };
 
+/** What the server sends to managers (money) or to the counter (counts only). */
+let overviewMoney = true;
+function overview(date: string | null) {
+  const day = date || '2026-12-20';
+  const isToday = day === '2026-12-20';
+  const hourly = Array.from({ length: 24 }, (_, h) => ({
+    hour: h,
+    bills: h === 9 || h === 11 ? 1 : 0, net: h === 9 ? 200 : h === 11 ? 180 : 0,
+    prev_bills: h === 10 ? 2 : 0, prev_net: h === 10 ? 300 : 0,
+  }));
+  const week = ['14', '15', '16', '17', '18', '19', '20'].map((d, i) => ({ day: `2026-12-${d}`, bills: i + 1, net: (i + 1) * 100 }));
+  const body: any = {
+    date: day, today: '2026-12-20', is_today: isToday, as_of: isToday ? '14:30' : null, compare_date: '2026-12-19', money: overviewMoney,
+    sales: { bills: 2, items: 5, takeaway_bills: 1, dine_in_bills: 1, net: 380, avg_bill: 190, gross: 400, discounts: 20,
+             cash: 300, upi: 80, card: 0, takeaway_amount: 180, dine_in_amount: 200, voids: 1, void_amount: 180 },
+    previous: { bills: 2, items: 4, takeaway_bills: 0, dine_in_bills: 2, net: 300, avg_bill: 150, gross: 300, discounts: 0,
+                cash: 300, upi: 0, card: 0, takeaway_amount: 0, dine_in_amount: 300, voids: 0, void_amount: 0 },
+    hourly,
+    top_items: [{ name: 'Filter Coffee', qty: 4, amount: 300 }, { name: 'Cappuccino', qty: 1, amount: 120 }],
+    week: { days: week, total: 2800, bills: 28, previous_total: 2000, previous_bills: 20 },
+    recent_bills: [
+      { id: 101, token_no: 7, time: '11:05', order_type: 'TAKEAWAY', payment_mode: 'SPLIT', grand_total: 180, customer_name: 'Ravi', staff: 'Priya', items: 2 },
+      { id: 100, token_no: 6, time: '09:15', order_type: 'DINE_IN', payment_mode: 'CASH', grand_total: 200, customer_name: null, staff: 'Priya', items: 3 },
+    ],
+    expenses: { total: 50, cash: 50, count: 1, rows: [{ id: 1, reason: 'Milk', amount: 50, payment_mode: 'CASH', time: '08:00' }] },
+    alerts: { pending_bills: 1, oldest_pending: '09:12', sold_out: 1, sold_out_names: ['Cold Coffee'], unclosed_day: isToday ? '2026-12-19' : null },
+  };
+  if (!overviewMoney) {
+    const counts = (t: any) => ({ bills: t.bills, items: t.items, takeaway_bills: t.takeaway_bills, dine_in_bills: t.dine_in_bills });
+    body.sales = counts(body.sales);
+    body.previous = counts(body.previous);
+    body.hourly = hourly.map(h => ({ hour: h.hour, bills: h.bills, prev_bills: h.prev_bills }));
+    body.top_items = body.top_items.map((i: any) => ({ name: i.name, qty: i.qty }));
+    body.week = { days: week.map(d => ({ day: d.day, bills: d.bills })), bills: 28, previous_bills: 20 };
+    body.recent_bills = body.recent_bills.map(({ grand_total, ...rest }: any) => rest);
+    delete body.expenses;
+  }
+  return body;
+}
+
 /** A plausible answer for every endpoint these pages call. */
 function answer(req: TestRequest): unknown {
   const url = req.request.url.replace(/^https?:\/\/[^/]+\/api/, '');
@@ -116,19 +156,7 @@ function answer(req: TestRequest): unknown {
   if (url === '/reports/staff') return { start: '', end: '', data: [{ user_name: 'Priya', bills: 2, net: 380, discounts: 20, cash: 300, avg_bill: 190, voids: 1, void_amount: 180, cancels: 0 }] };
   if (url === '/reports/voids') return { start: '', end: '', data: [{ id: 102, token_no: 8, status: 'VOID', customer_name: null, order_type: 'DINE_IN', subtotal: 180, grand_total: 180, payment_mode: 'CASH', cancel_reason: 'Billed twice', cancelled_by_name: 'Admin', cancelled_at: '2026-12-20T10:00:00', created_at: '2026-12-20T09:00:00', created_by_name: 'Priya', completed_by_name: 'Priya' }] };
   if (url === '/reports/audit') return { start: '', end: '', data: [{ id: 5, bill_id: 101, action: 'EDITED', reason: 'Wrong item', details: { before: { grand_total: 200 }, after: { grand_total: 180 } }, user_name: 'Admin', created_at: '2026-12-20T11:00:00' }] };
-  if (url === '/dashboard/summary') {
-    return { today_sales: 380, today_bills: 2, avg_bill: 190, cash_total: 300, upi_total: 80, card_total: 0, discount_total: 20,
-      void_count: 1, void_total: 180, pending_bills: 1, products: 12, products_sold_out: 1, categories: 3 };
-  }
-  if (url === '/dashboard/hourly_sales') return [{ time_range: '09:00 - 10:00', item_name: 'Filter Coffee', total_count: 4 }];
-  if (url === '/dashboard/sales_chart') return [{ item_name: 'Filter Coffee', total_count: 4 }];
-  if (url === '/dashboard/payment_breakdown') return [{ payment_mode: 'CASH', bill_count: 1, total_amount: 200 }];
-  if (url === '/dashboard/daily_spend') return { total_spend: 50, breakdown: [{ reason: 'Milk', total: 50 }], records: [{ reason: 'Milk', amount: 50, time: '08:00' }] };
-  if (url === '/dashboard/range_summary') {
-    return { start: '2026-12-20', end: '2026-12-20', total_sales: 380, total_bills: 2, cash_total: 300, upi_total: 80, card_total: 0,
-      total_spend: 50, net_profit: 330, daily_sales: [{ day: '2026-12-20', sales: 380, bills: 2 }], daily_spend: [{ day: '2026-12-20', spend: 50 }],
-      spend_breakdown: [{ reason: 'Milk', total: 50, count: 1 }] };
-  }
+  if (url === '/dashboard/overview') return overview(req.request.params.get('date'));
   throw new Error(`No mock answer for ${method} ${url}`);
 }
 
@@ -340,12 +368,65 @@ describe('Pages render with realistic data', () => {
     expect(c.errorMsg).toContain('current prices');
   });
 
-  it('dashboard shows card and void figures without stock or staff sections', async () => {
-    const { el } = await render(DashboardPage);
+  it('dashboard shows today against yesterday by the same time, and what needs attention', async () => {
+    const { el, c } = await render(DashboardPage);
     const text = el.textContent || '';
-    expect(text).toContain('Card Sales');
-    expect(text).toContain('Voided Bills');
+    expect(text).toContain('Net sales');
+    expect(text).toContain('₹380');
+    expect(text).toContain('27%');                             // 380 against 300
+    expect(text).toContain('Yesterday by 2:30 pm: ₹300');
+    expect(text).toContain('Sat 19 Dec is not closed');
+    expect(text).toContain('1 bill on hold');
+    expect(text).toContain('oldest from 9:12 am');
+    expect(text).toContain('1 item sold out');
+    expect(text).toContain('Cold Coffee');
+    expect(text).toContain('1 bill voided');
+    expect(text).toContain('Sales after expenses');
+    expect(text).toContain('₹330');                            // 380 − 50
+    expect(c.pay.map(p => p.key)).toEqual(['UPI', 'CASH', 'CARD']);
+    expect(c.peak?.hour).toBe(9);
+    expect(c.hourRows.find(r => r.hour === 15)?.value).toBeNull();   // later today: no bar yet
     expect(text).not.toContain('Stock');
     expect(text).not.toContain('Attendance');
+  });
+
+  it('dashboard for the counter shows counts and no money', async () => {
+    overviewMoney = false;
+    try {
+      const { el } = await render(DashboardPage);
+      const text = el.textContent || '';
+      expect(text).toContain('Bills by hour');
+      expect(text).toContain('Dine-in bills');
+      expect(text).toContain('Filter Coffee');
+      expect(text).toContain('1 bill on hold');
+      expect(text).not.toContain('₹');
+      expect(text).not.toContain('Payments');
+      expect(text).not.toContain('Expenses');
+      expect(text).not.toContain('voided');
+    } finally {
+      overviewMoney = true;
+    }
+  });
+
+  it('dashboard opens yesterday, then a day picked in the week chart', async () => {
+    const { f, el, c } = await render(DashboardPage);
+    const yesterday = Array.from(el.querySelectorAll<HTMLButtonElement>('.db-seg button')).find(b => b.textContent?.includes('Yesterday'))!;
+    yesterday.click();
+    const req = http.expectOne(r => r.url.endsWith('/dashboard/overview'));
+    expect(req.request.params.get('date')).toBe('2026-12-19');
+    req.flush(answer(req) as any);
+    await settle(f);
+    expect(c.date).toBe('2026-12-19');
+    expect(el.textContent).toContain('Saturday, 19 Dec 2026');
+    expect(el.textContent).not.toContain('Live');
+    expect(c.weekRows.find(r => r.selected)?.day).toBe('2026-12-19');
+
+    c.onWeekClick({ active: [{ index: 6 } as any] });          // the last bar is today
+    const back = http.expectOne(r => r.url.endsWith('/dashboard/overview'));
+    expect(back.request.params.has('date')).toBeFalse();
+    back.flush(answer(back) as any);
+    await settle(f);
+    expect(c.date).toBeNull();
+    expect(el.textContent).toContain('Live');
   });
 });

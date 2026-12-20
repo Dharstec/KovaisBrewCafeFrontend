@@ -1,545 +1,547 @@
-import { Component, inject, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
-import { RouterModule } from '@angular/router';
+import { Component, DestroyRef, OnInit, PLATFORM_ID, inject } from '@angular/core';
+import { CommonModule, isPlatformBrowser } from '@angular/common';
+import { RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { BaseChartDirective } from 'ng2-charts';
-import { ChartConfiguration } from 'chart.js';
+import { ActiveElement, ChartConfiguration, ChartEvent, TooltipItem } from 'chart.js';
 
 import { DashboardApi } from '../../core/api/dashboard.api';
-import { DashboardSummary } from '../../core/models/dashboard.model';
-import { AuthApi } from '../../core/api/auth.api';
+import { DashboardOverview } from '../../core/models/dashboard.model';
 import { ToastService } from '../../core/services/toast.service';
-import { localDateStr } from '../../core/utils/date';
+import { addDays } from '../../core/utils/date';
 
-const C = [
-  '#f97316','#2563eb','#16a34a','#7c3aed','#e11d48',
-  '#0891b2','#d97706','#059669','#6366f1','#f59e0b',
-  '#10b981','#ef4444','#ec4899','#14b8a6','#84cc16'
-];
+/*
+ * Colours (checked with the palette validator):
+ *  - orange is the day being looked at, grey the other days (yesterday's
+ *    hours, the rest of the week);
+ *  - the payment colours stay apart in every pair, also for colour-blind
+ *    readers, and always sit next to their names and amounts.
+ */
+const ACCENT    = '#ea580c';
+const ACCENT_HI = '#c2410c';
+const OTHER     = '#cbd5e1';
+const OTHER_HI  = '#94a3b8';
+const GRID      = '#eef2f6';
+const AXIS      = '#cbd5e1';
+const TICK      = '#64748b';
+const FONT      = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif";
 
-const TOOLTIP_BASE: any = {
-  backgroundColor: '#1e293b',
-  titleColor: '#f1f5f9',
-  bodyColor: '#cbd5e1',
-  titleFont: { size: 12, weight: 'bold', family: 'Inter' },
-  bodyFont: { size: 11, family: 'Inter' },
-  padding: 12,
-  cornerRadius: 10
-};
+export const PAYMENT_COLORS: Record<string, string> = { UPI: '#6a4ce2', CASH: '#00b894', CARD: '#84b9f3' };
+const PAYMENT_LABELS: Record<string, string> = { UPI: 'UPI', CASH: 'Cash', CARD: 'Card', SPLIT: 'Split' };
+const ORDER_LABELS:   Record<string, string> = { DINE_IN: 'Dine-in', TAKEAWAY: 'Takeaway' };
+
+/** Today's numbers refresh on their own this often (only while the tab is visible). */
+const REFRESH_MS = 60_000;
+
+const DOW  = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DOWL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MON  = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const whole = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
+const exact = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+/** ₹12,340 (Indian grouping); `paise` keeps up to two decimals. */
+export function rupees(v: number | null | undefined, paise = false): string {
+  const n = Number(v) || 0;
+  const a = Math.abs(n);
+  return (n < 0 ? '−₹' : '₹') + (paise ? exact.format(a) : whole.format(Math.round(a)));
+}
+
+/** Short money for chart axes: ₹950, ₹2.5k, ₹1.2L. */
+function axisRupees(v: number): string {
+  const one = (n: number) => String(Math.round(n * 10) / 10);
+  if (v >= 100000) return `₹${one(v / 100000)}L`;
+  if (v >= 1000)   return `₹${one(v / 1000)}k`;
+  return `₹${v}`;
+}
+
+/** '14:05' → '2:05 pm' */
+export function time12(hhmm: string | null | undefined): string {
+  if (!hhmm) return '';
+  const [h, m] = hhmm.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+/** 14 → '2 pm' */
+function hourLabel(h: number): string {
+  return `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+/** 14 → '2 – 3 pm', 11 → '11 am – 12 pm' */
+function hourRange(h: number): string {
+  const next = (h + 1) % 24;
+  const a = h < 12 ? 'am' : 'pm', b = next < 12 ? 'am' : 'pm';
+  return a === b ? `${h % 12 || 12} – ${next % 12 || 12} ${b}` : `${hourLabel(h)} – ${hourLabel(next)}`;
+}
+
+function ymd(date: string) {
+  const [y, m, d] = date.split('-').map(Number);
+  return { y, m, d, dow: new Date(y, m - 1, d).getDay() };
+}
+/** 'Sat 19 Dec' */
+export function dayShort(date: string): string {
+  const p = ymd(date);
+  return `${DOW[p.dow]} ${p.d} ${MON[p.m - 1]}`;
+}
+/** 'Saturday, 19 Dec 2026' */
+function dayLong(date: string): string {
+  const p = ymd(date);
+  return `${DOWL[p.dow]}, ${p.d} ${MON[p.m - 1]} ${p.y}`;
+}
+
+const plural = (n: number, one: string, many = one + 's') => `${whole.format(n)} ${n === 1 ? one : many}`;
+
+export interface Change {
+  dir:   'up' | 'down' | 'same';
+  text:  string;   // '12%'
+  title: string;   // '12% more than yesterday by this time'
+}
+
+/** Percent change, or null when there is nothing to compare with. */
+export function change(cur: number, prev: number, against: string): Change | null {
+  if (!prev) return null;
+  const pct = (cur - prev) / prev * 100;
+  const abs = Math.abs(pct);
+  if (abs < 0.5) return { dir: 'same', text: 'Same', title: `About the same as ${against}` };
+  const text = `${abs >= 10 ? Math.round(abs) : Math.round(abs * 10) / 10}%`;
+  return { dir: pct > 0 ? 'up' : 'down', text, title: `${text} ${pct > 0 ? 'more' : 'less'} than ${against}` };
+}
+
+interface Kpi {
+  key:     string;
+  label:   string;
+  value:   string;
+  compare: string;
+  change:  Change | null;
+}
+
+interface Alert {
+  kind:   'danger' | 'warn' | 'info';
+  icon:   'calendar' | 'clock' | 'slash' | 'void';
+  text:   string;
+  detail: string;
+  link:   string;
+  action: string;
+}
+
+interface HourRow {
+  hour:      number;
+  label:     string;          // '2 pm'
+  range:     string;          // '2 – 3 pm'
+  bills:     number | null;   // null: later today, not happened yet
+  value:     number | null;   // money for managers, bills for the counter
+  prevBills: number;
+  prevValue: number;
+}
+
+interface DayRow {
+  day:      string;
+  label:    string;           // 'Sat 19 Dec'
+  bills:    number;
+  value:    number;
+  selected: boolean;
+}
 
 @Component({
   standalone: true,
   selector: 'app-dashboard',
-  imports: [CommonModule, FormsModule, RouterModule, BaseChartDirective],
+  imports: [CommonModule, RouterLink, BaseChartDirective],
   templateUrl: './dashboard.page.html',
   styleUrls: ['./dashboard.page.scss']
 })
 export class DashboardPage implements OnInit {
 
-  private auth     = inject(AuthApi);
-  private api      = inject(DashboardApi);
-  private toast    = inject(ToastService);
+  private api        = inject(DashboardApi);
+  private toast      = inject(ToastService);
+  private destroyRef = inject(DestroyRef);
+  private platformId = inject(PLATFORM_ID);
 
-  /** Admins and managers see money; cashiers see what sold and what is waiting. */
-  canSeeSales  = false;
-  selectedDate = localDateStr();
-  todayStr     = localDateStr();
-  isToday      = true;
-  loadingSummary = false;
-  loadingCharts  = false;
+  readonly rupees        = rupees;
+  readonly time12        = time12;
+  readonly dayShort      = dayShort;
+  readonly paymentColors = PAYMENT_COLORS;
+  readonly paymentLabels = PAYMENT_LABELS;
+  readonly orderLabels   = ORDER_LABELS;
 
-  /* ── Items Sold date range ── */
-  itemStart = localDateStr();
-  itemEnd   = localDateStr();
-  get itemRangeLabel() {
-    if (this.itemStart === this.itemEnd) return this.itemStart === this.todayStr ? 'Today' : this.itemStart;
-    return `${this.itemStart} → ${this.itemEnd}`;
-  }
+  /** The day asked for; null follows the shop's today (and refreshes itself). */
+  date: string | null = null;
+  data: DashboardOverview | null = null;
+  loading = false;
+  error = '';
+  /** A background refresh failed: the numbers on screen are from `data.as_of`. */
+  stale = false;
 
-  totalSpend    = 0;
-  spendBreakdown: any[] = [];
-  spendRecords:   any[] = [];
+  hoursView: 'chart' | 'table' = 'chart';
+  weekView:  'chart' | 'table' = 'chart';
 
-  /* ── Cashier: per-product count for the selected date ── */
-  todayItems: { item_name: string; total_count: number }[] = [];
-  loadingTodayItems = false;
+  /* Built from `data` once per load, so the template does no maths. */
+  heading = '';
+  kpis: Kpi[] = [];
+  alerts: Alert[] = [];
 
-  /* ── Range Report ── */
-  rangeStart    = localDateStr();
-  rangeEnd      = localDateStr();
-  rangeData: any = null;
-  loadingRange  = false;
+  hourRows: HourRow[] = [];
+  hasHourData = false;
+  peak: HourRow | null = null;
+  curLabel  = 'Today';
+  prevLabel = 'Yesterday';
+  hoursChart:   ChartConfiguration['data']    = { labels: [], datasets: [] };
+  hoursOptions: ChartConfiguration['options'] = {};
 
-  rangeChartData: ChartConfiguration['data'] = { labels: [], datasets: [] };
-  rangeChartOptions: any = {
-    responsive: true,
-    maintainAspectRatio: false,
-    interaction: { mode: 'index', intersect: false },
-    plugins: {
-      legend: {
-        position: 'bottom',
-        labels: { usePointStyle: true, pointStyle: 'rect', padding: 12, font: { size: 11, family: 'Inter' }, color: '#64748b', boxWidth: 10, boxHeight: 10 }
-      },
-      tooltip: {
-        ...TOOLTIP_BASE,
-        callbacks: {
-          label: (ctx: any) => `  ${ctx.dataset.label}: ₹${Number(ctx.parsed.y).toLocaleString('en-IN')}`,
-          footer: (items: any[]) => {
-            const s = items.find((i: any) => i.datasetIndex === 0)?.parsed.y || 0;
-            const e = items.find((i: any) => i.datasetIndex === 1)?.parsed.y || 0;
-            const net = s - e;
-            return net !== 0 ? [`  ─────────────`, `  Net: ₹${Number(net).toLocaleString('en-IN')}`] : [];
-          }
-        }
-      }
-    },
-    scales: {
-      x: {
-        grid: { display: false }, border: { display: false },
-        ticks: { font: { size: 10, family: 'Inter' }, color: '#94a3b8', maxRotation: 45, maxTicksLimit: 20 }
-      },
-      y: {
-        beginAtZero: true, border: { display: false },
-        grid: { color: '#f1f5f9' },
-        ticks: {
-          font: { size: 10 }, color: '#94a3b8',
-          callback: (v: any) => v >= 1000 ? '₹' + (v / 1000).toFixed(0) + 'K' : '₹' + v
-        }
-      }
-    }
-  };
+  weekRows: DayRow[] = [];
+  weekRange = '';
+  weekValue = '';
+  weekSub = '';
+  weekChange: Change | null = null;
+  weekChart:   ChartConfiguration['data']    = { labels: [], datasets: [] };
+  weekOptions: ChartConfiguration['options'] = {};
 
-  data: DashboardSummary = {
-    today_sales: 0, today_bills: 0, avg_bill: 0,
-    cash_total: 0, upi_total: 0, card_total: 0,
-    discount_total: 0, void_count: 0, void_total: 0, pending_bills: 0,
-    products: 0, products_sold_out: 0, categories: 0
-  };
+  pay: { key: string; label: string; amount: number; share: number; color: string }[] = [];
+  payTotal = 0;
+  payAria = '';
+  orderRows: { label: string; bills: number; amount: number | null; share: number }[] = [];
 
-  /* ═══ CHART 1 — Hourly Stacked Bar ═══ */
-  hourChartData: ChartConfiguration['data'] = { labels: [], datasets: [] };
-  hourChartOptions: any = {
-    responsive: true,
-    maintainAspectRatio: false,
-    interaction: { mode: 'index', intersect: false },
-    plugins: {
-      legend: {
-        position: 'bottom',
-        labels: {
-          usePointStyle: true, pointStyle: 'rect',
-          padding: 12, font: { size: 11, family: 'Inter' },
-          color: '#64748b', boxWidth: 10, boxHeight: 10
-        }
-      },
-      tooltip: {
-        ...TOOLTIP_BASE,
-        callbacks: {
-          title: (items: any[]) => items[0]?.label ? `🕐 ${items[0].label}` : '',
-          label:  (ctx: any)    => ctx.parsed.y > 0 ? `  ${ctx.dataset.label}: ${ctx.parsed.y}` : null,
-          footer: (items: any[]) => {
-            const t = items.reduce((s: number, i: any) => s + (i.parsed.y || 0), 0);
-            return t > 0 ? [`  ─────────────`, `  Total: ${t} units`] : [];
-          }
-        }
-      }
-    },
-    scales: {
-      x: {
-        stacked: true, grid: { display: false }, border: { display: false },
-        ticks: { font: { size: 10, family: 'Inter' }, color: '#94a3b8', maxRotation: 45, maxTicksLimit: 16 }
-      },
-      y: {
-        stacked: true, beginAtZero: true, border: { display: false },
-        grid: { color: '#f1f5f9' },
-        ticks: { font: { size: 10 }, color: '#94a3b8' }
-      }
-    }
-  };
+  maxQty = 1;
+  spendMore = 0;
 
-  /* ═══ CHART 2 — Items Sold Horizontal Bar ═══ */
-  itemChartData: ChartConfiguration['data'] = { labels: [], datasets: [] };
-  itemChartOptions: any = {
-    responsive: true,
-    maintainAspectRatio: false,
-    indexAxis: 'y',
-    plugins: {
-      legend: { display: false },
-      tooltip: {
-        ...TOOLTIP_BASE,
-        callbacks: {
-          label: (ctx: any) => `  Units sold: ${ctx.parsed.x}`
-        }
-      }
-    },
-    scales: {
-      x: {
-        beginAtZero: true, border: { display: false },
-        grid: { color: '#f1f5f9' },
-        ticks: { font: { size: 10 }, color: '#94a3b8' }
-      },
-      y: {
-        grid: { display: false }, border: { display: false },
-        ticks: { font: { size: 12, family: 'Inter' }, color: '#374151' }
-      }
-    }
-  };
+  private sub?: Subscription;
 
-  /* ═══ CHART 4 — Sales vs Spend ═══ */
-  spendChartData: ChartConfiguration['data'] = { labels: [], datasets: [] };
-  spendChartOptions: any = {
-    responsive: true,
-    maintainAspectRatio: false,
-    indexAxis: 'y',
-    plugins: {
-      legend: { display: false },
-      tooltip: {
-        ...TOOLTIP_BASE,
-        callbacks: {
-          label: (ctx: any) => `  ₹${Number(ctx.parsed.x).toLocaleString('en-IN')}`
-        }
-      }
-    },
-    scales: {
-      x: {
-        beginAtZero: true, border: { display: false },
-        grid: { color: '#f1f5f9' },
-        ticks: {
-          font: { size: 10 }, color: '#94a3b8',
-          callback: (v: any) => v >= 1000 ? '₹' + (v / 1000).toFixed(0) + 'K' : '₹' + v
-        }
-      },
-      y: {
-        grid: { display: false }, border: { display: false },
-        ticks: { font: { size: 12, family: 'Inter' }, color: '#374151' }
-      }
-    }
-  };
-
-  /* ═══ CHART 3 — Payment Bar ═══ */
-  payChartData: ChartConfiguration['data'] = { labels: [], datasets: [] };
-  payChartOptions: any = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: { display: false },
-      tooltip: {
-        ...TOOLTIP_BASE,
-        callbacks: {
-          label: (ctx: any) => `  Revenue: ₹${Number(ctx.parsed.y).toLocaleString('en-IN')}`
-        }
-      }
-    },
-    scales: {
-      x: {
-        grid: { display: false }, border: { display: false },
-        ticks: { font: { size: 12, family: 'Inter', weight: 'bold' }, color: '#374151' }
-      },
-      y: {
-        beginAtZero: true, border: { display: false },
-        grid: { color: '#f1f5f9' },
-        ticks: {
-          font: { size: 10 }, color: '#94a3b8',
-          callback: (v: any) => v >= 1000 ? '₹' + (v / 1000).toFixed(0) + 'K' : '₹' + v
-        }
-      }
-    }
-  };
-
-  /* ── Init ── */
   ngOnInit() {
-    this.canSeeSales = this.auth.isManagerOrAdmin();
-    this.loadAll();
-    if (this.canSeeSales) this.loadRange();
-  }
+    this.load();
+    if (!isPlatformBrowser(this.platformId)) return;
 
-  onDateChange() { this.isToday = this.selectedDate === this.todayStr; this.loadAll(); }
-  goToday()      { this.selectedDate = this.todayStr; this.isToday = true; this.loadAll(); }
-  refresh()      { this.loadAll(); }
-
-  applyItemRange() {
-    if (!this.itemStart || !this.itemEnd) return;
-    this.api.getItemSalesChart(undefined, this.itemStart, this.itemEnd).subscribe({
-      next:  res => this.buildItemChart(res),
-      error: ()  => {}
+    const timer = setInterval(() => this.autoRefresh(), REFRESH_MS);
+    const onVisible = () => { if (!document.hidden) this.autoRefresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    this.destroyRef.onDestroy(() => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      this.sub?.unsubscribe();
     });
   }
 
-  loadAll() {
-    const d = this.selectedDate || undefined;
-    this.loadSummary(d);
-    if (this.canSeeSales) {
-      this.loadCharts(d);
-      this.loadSpend(d);
-    } else {
-      this.loadTodayItems(d);
-    }
-  }
+  /* ── Choosing the day ─────────────────────────────────────────── */
 
-  private loadTodayItems(date?: string) {
-    this.loadingTodayItems = true;
-    this.api.getItemSalesChart(date, date, date).subscribe({
-      next: (res: any[]) => {
-        this.todayItems = (res || [])
-          .map(r => ({ item_name: r.item_name, total_count: Number(r.total_count) || 0 }))
-          .sort((a, b) => b.total_count - a.total_count);
-        this.loadingTodayItems = false;
-      },
-      error: () => { this.todayItems = []; this.loadingTodayItems = false; }
-    });
-  }
+  get today(): string { return this.data?.today || ''; }
+  get yesterday(): string { return this.today ? addDays(this.today, -1) : ''; }
+  get onToday(): boolean { return this.date === null; }
+  get onYesterday(): boolean { return !!this.date && this.date === this.yesterday; }
 
-  get todayItemsTotal(): number {
-    return this.todayItems.reduce((s, i) => s + i.total_count, 0);
-  }
+  showToday()     { this.setDate(null); }
+  showYesterday() { if (this.yesterday) this.setDate(this.yesterday); }
 
-  private loadSummary(date?: string) {
-    this.loadingSummary = true;
-    this.api.getSummary(date).subscribe({
-      next:  res => { this.data = res; this.loadingSummary = false; },
-      error: ()  => { this.loadingSummary = false; }
-    });
-  }
-
-  private loadCharts(date?: string) {
-    this.loadingCharts = true;
-
-    this.api.getHourlyItemSales(date).subscribe({
-      next:  res => this.buildHourlyChart(res),
-      error: ()  => {}
-    });
-
-    this.api.getItemSalesChart(date, this.itemStart, this.itemEnd).subscribe({
-      next:  res => this.buildItemChart(res),
-      error: ()  => {}
-    });
-
-    this.api.getPaymentBreakdown(date).subscribe({
-      next:  res => { this.buildPaymentChart(res); this.loadingCharts = false; },
-      error: ()  => {
-        // Fallback: build from summary totals
-        const fallback: any[] = [];
-        if (this.data.cash_total) fallback.push({ payment_mode: 'CASH', total_amount: this.data.cash_total, bill_count: '' });
-        if (this.data.upi_total)  fallback.push({ payment_mode: 'UPI',  total_amount: this.data.upi_total,  bill_count: '' });
-        if (this.data.card_total) fallback.push({ payment_mode: 'CARD', total_amount: this.data.card_total, bill_count: '' });
-        if (fallback.length) this.buildPaymentChart(fallback);
-        this.loadingCharts = false;
-      }
-    });
-  }
-
-  loadRange() {
-    this.loadingRange = true;
-    this.api.getRangeSummary(this.rangeStart, this.rangeEnd).subscribe({
-      next: res => {
-        this.rangeData = res;
-        this.buildRangeChart(res);
-        this.loadingRange = false;
-      },
-      error: () => { this.loadingRange = false; }
-    });
-  }
-
-  buildRangeChart(res: any) {
-    const salesMap  = new Map<string, number>();
-    const spendMap  = new Map<string, number>();
-    (res.daily_sales  || []).forEach((d: any) => salesMap.set(d.day.slice(0,10),  Number(d.sales)));
-    (res.daily_spend  || []).forEach((d: any) => spendMap.set(d.day.slice(0,10),  Number(d.spend)));
-
-    // build full date axis between start & end
-    const labels: string[] = [];
-    const cur = new Date(res.start);
-    const fin = new Date(res.end);
-    while (cur <= fin) {
-      labels.push(cur.toISOString().slice(0, 10));
-      cur.setDate(cur.getDate() + 1);
-    }
-
-    const fmt = (d: string) => {
-      const dt = new Date(d + 'T00:00:00');
-      return dt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
-    };
-
-    this.rangeChartData = {
-      labels: labels.map(fmt),
-      datasets: [
-        {
-          label: 'Sales',
-          data:  labels.map(l => salesMap.get(l) || 0),
-          backgroundColor: '#16a34acc',
-          borderColor:     '#16a34a',
-          borderWidth: 0, borderRadius: 4, type: 'bar' as any
-        },
-        {
-          label: 'Expenses',
-          data:  labels.map(l => spendMap.get(l) || 0),
-          backgroundColor: '#ef4444cc',
-          borderColor:     '#ef4444',
-          borderWidth: 0, borderRadius: 4, type: 'bar' as any
-        }
-      ]
-    };
-  }
-
-  private loadSpend(date?: string) {
-    this.api.getDailySpend(date).subscribe({
-      next: res => {
-        this.totalSpend     = res.total_spend;
-        this.spendBreakdown = res.breakdown || [];
-        this.spendRecords   = res.records   || [];
-        this.buildSpendChart(res.breakdown);
-      },
-      error: () => {}
-    });
-  }
-
-  /* ── Chart Builders ── */
-  buildHourlyChart(data: any[]) {
-    if (!data?.length) { this.hourChartData = { labels: [], datasets: [] }; return; }
-
-    const labels = [...new Set(data.map((d: any) => d.time_range as string))];
-
-    // Top 12 items by total volume
-    const totals = new Map<string, number>();
-    data.forEach((d: any) => totals.set(d.item_name, (totals.get(d.item_name) || 0) + Number(d.total_count)));
-    const topItems = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(e => e[0]);
-
-    this.hourChartData = {
-      labels,
-      datasets: topItems.map((item, i) => ({
-        label: item,
-        data:  labels.map(l => {
-          const row = data.find((d: any) => d.item_name === item && d.time_range === l);
-          return Number(row?.total_count || 0);
-        }),
-        backgroundColor: C[i % C.length] + 'dd',
-        borderColor:     C[i % C.length],
-        borderWidth: 0,
-        borderRadius: 2
-      }))
-    };
-  }
-
-  buildItemChart(data: any[]) {
-    if (!data?.length) { this.itemChartData = { labels: [], datasets: [] }; return; }
-    // Show ALL items, sorted by units sold (highest first). The chart container
-    // scrolls vertically when there are too many to fit.
-    const all = [...data].sort((a: any, b: any) =>
-      (Number(b.total_count) || 0) - (Number(a.total_count) || 0)
-    );
-    this.itemChartData = {
-      labels: all.map((d: any) => d.item_name),
-      datasets: [{
-        label: 'Units Sold',
-        data:  all.map((d: any) => Number(d.total_count) || 0),
-        backgroundColor: all.map((_: any, i: number) => C[i % C.length] + 'cc'),
-        borderColor:     all.map((_: any, i: number) => C[i % C.length]),
-        borderWidth: 0,
-        borderRadius: 6
-      }]
-    };
-  }
-
-  /** Inner canvas height — 28px per item, min 360px so a single bar still looks normal. */
-  get itemChartHeight(): number {
-    const n = this.itemChartData.labels?.length || 0;
-    return Math.max(360, n * 28);
-  }
-
-  get itemChartCount(): number {
-    return this.itemChartData.labels?.length || 0;
-  }
-
-  buildPaymentChart(data: any[]) {
-    if (!data?.length) { this.payChartData = { labels: [], datasets: [] }; return; }
-    const clr: Record<string, string> = { CASH: '#16a34a', UPI: '#7c3aed', CARD: '#2563eb', SPLIT: '#f97316' };
-    this.payChartData = {
-      labels: data.map((d: any) => d.bill_count ? `${d.payment_mode} (${d.bill_count})` : d.payment_mode),
-      datasets: [{
-        label: 'Revenue',
-        data:  data.map((d: any) => Number(d.total_amount) || 0),
-        backgroundColor: data.map((d: any) => (clr[d.payment_mode] || '#64748b') + 'cc'),
-        borderColor:     data.map((d: any) => clr[d.payment_mode] || '#64748b'),
-        borderWidth: 0,
-        borderRadius: 8,
-        borderSkipped: false
-      }]
-    };
-  }
-
-  buildSpendChart(breakdown: any[]) {
-    if (!breakdown?.length) {
-      // Show simple Sales vs Spend if no breakdown
-      const sales = this.data.today_sales;
-      const spend = this.totalSpend;
-      if (!sales && !spend) { this.spendChartData = { labels: [], datasets: [] }; return; }
-      this.spendChartData = {
-        labels: ['Total Sales', 'Total Expenses'],
-        datasets: [{
-          label: 'Amount',
-          data: [sales, spend],
-          backgroundColor: ['#16a34acc', '#ef4444cc'],
-          borderColor: ['#16a34a', '#ef4444'],
-          borderWidth: 0, borderRadius: 6
-        }]
-      };
+  /** The date box: a future or cleared date puts the shown day back. */
+  onDateInput(input: HTMLInputElement) {
+    const value = input.value;
+    if (!value || (this.today && value > this.today)) {
+      if (value) this.toast.warn('That day has not happened yet');
+      input.value = this.data?.date || '';
       return;
     }
-    // Show breakdown + sales header
-    const labels = ['Total Sales', ...breakdown.map((d: any) => d.reason || 'Other')];
-    const values = [this.data.today_sales, ...breakdown.map((d: any) => Number(d.total))];
-    const colors = ['#16a34a', '#ef4444', '#f97316', '#7c3aed', '#2563eb', '#d97706', '#0891b2', '#ec4899'];
-    this.spendChartData = {
-      labels,
-      datasets: [{
-        label: 'Amount',
-        data: values,
-        backgroundColor: labels.map((_: any, i: number) => (i === 0 ? '#16a34acc' : colors[(i % (colors.length - 1)) + 1] + 'cc')),
-        borderColor:     labels.map((_: any, i: number) => (i === 0 ? '#16a34a'   : colors[(i % (colors.length - 1)) + 1])),
-        borderWidth: 0, borderRadius: 6
-      }]
-    };
+    this.pickDay(value);
   }
 
-  /* ── Formatters ── */
-  fmtCurrency(val: number): string {
-    if (!val || val === 0) return '₹0';
-    if (val >= 10000000) return '₹' + (val / 10000000).toFixed(1) + ' Cr';
-    if (val >= 100000)   return '₹' + (val / 100000).toFixed(2) + ' L';
-    if (val >= 1000)     return '₹' + (val / 1000).toFixed(1) + 'K';
-    return '₹' + Math.round(val);
+  pickDay(value: string) {
+    this.setDate(value === this.today ? null : value);
   }
 
-  fmtNum(val: number): string {
-    return val >= 1000 ? (val / 1000).toFixed(1) + 'K' : String(val);
+  private setDate(date: string | null) {
+    if (date === this.date) return;
+    this.date = date;
+    this.load();
   }
 
-  get displayDate(): string {
-    if (!this.selectedDate) return '';
-    return new Date(this.selectedDate + 'T00:00:00').toLocaleDateString('en-IN', {
-      weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
+  refresh() { this.load(); }
+
+  /** Clicking a day in the 7-day chart opens that day. */
+  onWeekClick(e: { active?: object[] }) {
+    const el = e.active?.[0] as ActiveElement | undefined;
+    const row = el ? this.weekRows[el.index] : undefined;
+    if (row) this.pickDay(row.day);
+  }
+
+  /* ── Loading ─────────────────────────────────────────────────── */
+
+  private autoRefresh() {
+    if (this.date !== null || this.loading || document.hidden) return;
+    this.load(true);
+  }
+
+  /** Quiet loads (the minute refresh) keep the page as it is and say nothing on failure. */
+  private load(quiet = false) {
+    this.sub?.unsubscribe();
+    if (!quiet) this.loading = true;
+    this.sub = this.api.overview(this.date || undefined).subscribe({
+      next: d => {
+        this.loading = false;
+        this.error = '';
+        this.stale = false;
+        this.apply(d);
+      },
+      error: err => {
+        this.loading = false;
+        if (quiet && this.data) { this.stale = true; return; }
+        if (err?.status === 400 && this.date !== null) {
+          // A day the server will not show (future, or not a date): back to today.
+          this.toast.warn(err?.error?.message || 'That day cannot be shown.');
+          this.date = null;
+          this.load();
+          return;
+        }
+        this.error = err?.status === 0
+          ? 'Cannot reach the server. Check the internet connection and try again.'
+          : (err?.error?.message || 'The dashboard could not be loaded.');
+        if (this.data) this.toast.error(this.error);
+      }
     });
   }
 
-  /** Money actually taken, by mode. Split bills count in each mode they used. */
-  get payTotal(): number { return (this.data.cash_total || 0) + (this.data.upi_total || 0) + (this.data.card_total || 0); }
-  private pct(v: number): number { const t = this.payTotal; return t ? Math.round(((v || 0) / t) * 100) : 0; }
-  get cashPct(): number { return this.pct(this.data.cash_total); }
-  get upiPct():  number { return this.pct(this.data.upi_total); }
-  get cardPct(): number { return this.pct(this.data.card_total); }
+  private apply(d: DashboardOverview) {
+    this.data = d;
+    // The server's today can move on at midnight: stay on "today" then.
+    if (this.date !== null && this.date === d.today) this.date = null;
 
-  get hasRangeChart() { return (this.rangeChartData.datasets?.[0]?.data?.length || 0) > 0; }
-
-  get rangeDays(): number {
-    if (!this.rangeStart || !this.rangeEnd) return 0;
-    const diff = new Date(this.rangeEnd).getTime() - new Date(this.rangeStart).getTime();
-    return Math.round(diff / 86400000) + 1;
+    this.heading = d.is_today ? `Today · ${dayLong(d.date)}` : dayLong(d.date);
+    this.kpis   = this.buildKpis(d);
+    this.alerts = this.buildAlerts(d);
+    this.buildHours(d);
+    this.buildWeek(d);
+    this.buildMoney(d);
+    this.maxQty = Math.max(1, ...d.top_items.map(i => i.qty));
+    this.spendMore = d.expenses ? Math.max(0, d.expenses.rows.length - 5) : 0;
   }
 
-  get netProfit():    number { return (this.data.today_sales || 0) - (this.totalSpend || 0); }
-  get spendPct():     number { const s = this.data.today_sales; return s ? Math.round((this.totalSpend / s) * 100) : 0; }
+  /* ── Builders ────────────────────────────────────────────────── */
 
-  get hasHourData()  { return (this.hourChartData.datasets?.length || 0) > 0; }
-  get hasItemData()  { return (this.itemChartData.datasets?.[0]?.data?.length || 0) > 0; }
-  get hasPayData()   { return (this.payChartData.datasets?.[0]?.data?.length || 0) > 0; }
-  get hasSpendData() { return (this.spendChartData.datasets?.[0]?.data?.length || 0) > 0; }
+  private buildKpis(d: DashboardOverview): Kpi[] {
+    const s = d.sales, p = d.previous;
+    const against = d.is_today ? 'yesterday by this time' : dayShort(d.compare_date);
+    const by = d.is_today ? `Yesterday by ${time12(d.as_of)}` : dayShort(d.compare_date);
+    const count = (n: number) => whole.format(n);
+    const make = (key: string, label: string, cur: number, prev: number, fmt: (n: number) => string): Kpi =>
+      ({ key, label, value: fmt(cur), compare: `${by}: ${fmt(prev)}`, change: change(cur, prev, against) });
+
+    if (!d.money) {
+      return [
+        make('bills',    'Bills',          s.bills,          p.bills,          count),
+        make('items',    'Items sold',     s.items,          p.items,          count),
+        make('dine',     'Dine-in bills',  s.dine_in_bills,  p.dine_in_bills,  count),
+        make('takeaway', 'Takeaway bills', s.takeaway_bills, p.takeaway_bills, count),
+      ];
+    }
+    const avg = make('avg', 'Average bill', n(s.avg_bill), n(p.avg_bill), v => rupees(v));
+    if (!s.bills) { avg.value = '—'; avg.change = null; }   // no bills, no average
+    if (!p.bills) avg.compare = `${by}: —`;
+    return [
+      make('net',   'Net sales',  n(s.net), n(p.net), v => rupees(v)),
+      make('bills', 'Bills',      s.bills,  p.bills,  count),
+      avg,
+      make('items', 'Items sold', s.items,  p.items,  count),
+    ];
+  }
+
+  private buildAlerts(d: DashboardOverview): Alert[] {
+    const a = d.alerts, out: Alert[] = [];
+    if (a.unclosed_day) {
+      out.push({ kind: 'danger', icon: 'calendar', text: `${dayShort(a.unclosed_day)} is not closed`,
+                 detail: 'cash not counted', link: '/day-close', action: 'Close it' });
+    }
+    if (a.pending_bills) {
+      out.push({ kind: 'warn', icon: 'clock', text: `${plural(a.pending_bills, 'bill')} on hold`,
+                 detail: a.oldest_pending ? `oldest from ${time12(a.oldest_pending)}` : '', link: '/pending', action: 'Open' });
+    }
+    if (a.sold_out) {
+      const more = a.sold_out - a.sold_out_names.length;
+      out.push({ kind: 'warn', icon: 'slash', text: `${plural(a.sold_out, 'item')} sold out`,
+                 detail: a.sold_out_names.join(', ') + (more > 0 ? ` +${more} more` : ''), link: '/products', action: 'Menu' });
+    }
+    if (d.money && d.sales.voids) {
+      out.push({ kind: 'info', icon: 'void', text: `${plural(d.sales.voids, 'bill')} voided`,
+                 detail: rupees(d.sales.void_amount), link: '/reports', action: 'Reports' });
+    }
+    return out;
+  }
+
+  private buildHours(d: DashboardOverview) {
+    const money = d.money;
+    const now = d.is_today && d.as_of ? Number(d.as_of.slice(0, 2)) : null;
+
+    // Show the hours the shop was busy (either day), at least 8 of them.
+    const used = d.hourly.filter(h => h.bills || h.prev_bills).map(h => h.hour);
+    let lo = used.length ? Math.min(...used) : 8;
+    let hi = used.length ? Math.max(...used) : 21;
+    if (now !== null) { lo = Math.min(lo, now); hi = Math.max(hi, now); }
+    while (hi - lo < 7) {
+      if (lo > 0) lo--;
+      if (hi - lo < 7 && hi < 23) hi++;
+    }
+
+    const rows: HourRow[] = d.hourly.slice(lo, hi + 1).map(h => {
+      const later = now !== null && h.hour > now;
+      return {
+        hour: h.hour, label: hourLabel(h.hour), range: hourRange(h.hour),
+        bills: later ? null : h.bills,
+        value: later ? null : (money ? n(h.net) : h.bills),
+        prevBills: h.prev_bills,
+        prevValue: money ? n(h.prev_net) : h.prev_bills,
+      };
+    });
+    this.hourRows = rows;
+    this.hasHourData = rows.some(r => r.value || r.prevValue);
+    this.peak = rows.reduce<HourRow | null>((best, r) => (r.value || 0) > (best?.value || 0) ? r : best, null);
+
+    this.curLabel  = d.is_today ? 'Today' : dayShort(d.date);
+    this.prevLabel = d.is_today ? 'Yesterday' : dayShort(d.compare_date);
+    const fmt = (v: number) => money ? rupees(v) : plural(v, 'bill');
+
+    // Each hour: the day before in grey, then the day shown in orange.
+    const bar = { borderRadius: 4, borderSkipped: 'start', maxBarThickness: 18, categoryPercentage: 0.78, barPercentage: 0.9 };
+    this.hoursChart = {
+      labels: rows.map(r => r.label),
+      datasets: [
+        { type: 'bar', label: this.prevLabel, data: rows.map(r => r.prevValue),
+          backgroundColor: OTHER, hoverBackgroundColor: OTHER_HI, ...bar },
+        { type: 'bar', label: this.curLabel, data: rows.map(r => r.value),
+          backgroundColor: ACCENT, hoverBackgroundColor: ACCENT_HI, ...bar },
+      ] as any,
+    };
+    this.hoursOptions = this.chartOptions(money, {
+      title: items => rows[items[0]?.dataIndex ?? 0]?.range ?? '',
+      label: item => {
+        const r = rows[item.dataIndex];
+        if (item.datasetIndex === 1) {
+          return `${this.curLabel}: ${fmt(r.value ?? 0)}${money ? ` · ${plural(r.bills ?? 0, 'bill')}` : ''}`;
+        }
+        return `${this.prevLabel}: ${fmt(r.prevValue)}${money ? ` · ${plural(r.prevBills, 'bill')}` : ''}`;
+      },
+    });
+  }
+
+  private buildWeek(d: DashboardOverview) {
+    const money = d.money, w = d.week;
+    const rows: DayRow[] = w.days.map(x => ({
+      day: x.day, label: dayShort(x.day), bills: x.bills,
+      value: money ? n(x.net) : x.bills, selected: x.day === d.date,
+    }));
+    this.weekRows = rows;
+    this.weekRange = rows.length ? `${dayShort(rows[0].day)} – ${dayShort(rows[rows.length - 1].day)}` : '';
+
+    const against = d.is_today ? 'the 7 days before, by this time' : 'the 7 days before';
+    if (money) {
+      this.weekValue  = rupees(w.total);
+      this.weekSub    = plural(w.bills, 'bill');
+      this.weekChange = change(n(w.total), n(w.previous_total), against);
+    } else {
+      this.weekValue  = plural(w.bills, 'bill');
+      this.weekSub    = '';
+      this.weekChange = change(w.bills, w.previous_bills, against);
+    }
+
+    this.weekChart = {
+      labels: rows.map(r => { const p = ymd(r.day); return [DOW[p.dow], String(p.d)]; }),
+      datasets: [{
+        type: 'bar', label: money ? 'Sales' : 'Bills', data: rows.map(r => r.value),
+        backgroundColor: rows.map(r => r.selected ? ACCENT : OTHER),
+        hoverBackgroundColor: rows.map(r => r.selected ? ACCENT_HI : OTHER_HI),
+        borderRadius: 4, borderSkipped: 'start', maxBarThickness: 24,
+        categoryPercentage: 0.72, barPercentage: 0.9,
+      }] as any,
+    };
+    this.weekOptions = {
+      ...this.chartOptions(money, {
+        title: items => rows[items[0]?.dataIndex ?? 0]?.label ?? '',
+        label: item => {
+          const r = rows[item.dataIndex];
+          return money ? `${rupees(r.value)} · ${plural(r.bills, 'bill')}` : plural(r.bills, 'bill');
+        },
+      }),
+      // Pointer over a day: it can be clicked to open it.
+      onHover: (e: ChartEvent, active: ActiveElement[]) => {
+        const target = e.native?.target as HTMLElement | undefined;
+        if (target) target.style.cursor = active.length ? 'pointer' : 'default';
+      },
+    };
+  }
+
+  private buildMoney(d: DashboardOverview) {
+    const s = d.sales;
+    const upi = n(s.upi), cash = n(s.cash), card = n(s.card);
+    this.payTotal = upi + cash + card;
+    const share = (v: number) => this.payTotal ? v / this.payTotal * 100 : 0;
+    // UPI, cash, card: this order keeps every neighbour pair easy to tell apart.
+    this.pay = [
+      { key: 'UPI',  label: 'UPI',  amount: upi,  share: share(upi),  color: PAYMENT_COLORS['UPI'] },
+      { key: 'CASH', label: 'Cash', amount: cash, share: share(cash), color: PAYMENT_COLORS['CASH'] },
+      { key: 'CARD', label: 'Card', amount: card, share: share(card), color: PAYMENT_COLORS['CARD'] },
+    ];
+    this.payAria = 'Paid by ' + this.pay.map(p => `${p.label} ${rupees(p.amount)} (${this.pct(p.share)})`).join(', ');
+
+    const total = d.money ? n(s.net) : s.bills;
+    const part = (bills: number, amount: number | undefined) =>
+      total ? (d.money ? n(amount) : bills) / total * 100 : 0;
+    this.orderRows = [
+      { label: 'Dine-in',  bills: s.dine_in_bills,  amount: d.money ? n(s.dine_in_amount)  : null, share: part(s.dine_in_bills,  s.dine_in_amount) },
+      { label: 'Takeaway', bills: s.takeaway_bills, amount: d.money ? n(s.takeaway_amount) : null, share: part(s.takeaway_bills, s.takeaway_amount) },
+    ];
+  }
+
+  /** Thin bars, hairline grid, no animation; tooltips say exactly what a bar is. */
+  private chartOptions(money: boolean, cb: {
+    title: (items: TooltipItem<any>[]) => string;
+    label: (item: TooltipItem<any>) => string;
+  }): ChartConfiguration['options'] {
+    const font = { family: FONT, size: 11 };
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      interaction: { mode: 'index', intersect: false },
+      layout: { padding: { top: 4 } },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#0f172a',
+          titleColor: '#f8fafc',
+          bodyColor: '#e2e8f0',
+          titleFont: { family: FONT, size: 12, weight: 'bold' },
+          bodyFont: { family: FONT, size: 12 },
+          padding: 10,
+          cornerRadius: 8,
+          boxPadding: 4,
+          // The day shown first; hours later today have no bar yet, so no line.
+          itemSort: (a: TooltipItem<any>, b: TooltipItem<any>) => b.datasetIndex - a.datasetIndex,
+          filter: (item: TooltipItem<any>) => item.raw !== null && item.raw !== undefined,
+          callbacks: { title: cb.title, label: cb.label },
+        },
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          border: { color: AXIS },
+          ticks: { color: TICK, font, maxRotation: 0, autoSkipPadding: 6 },
+        },
+        y: {
+          beginAtZero: true,
+          grid: { color: GRID },
+          border: { display: false },
+          ticks: {
+            color: TICK, font, maxTicksLimit: 5, precision: 0, padding: 6,
+            callback: v => money ? axisRupees(Number(v)) : String(v),
+          },
+        },
+      },
+    } as ChartConfiguration['options'];
+  }
+
+  /* ── Template helpers ────────────────────────────────────────── */
+
+  arrow(c: Change): string { return c.dir === 'up' ? '▲' : c.dir === 'down' ? '▼' : '●'; }
+  billLabel(b: { customer_name: string | null; order_type: string }): string {
+    return b.customer_name || ORDER_LABELS[b.order_type] || 'Bill';
+  }
+  pct(v: number): string { return `${Math.round(v)}%`; }
+  trackBill(_: number, b: { id: number }) { return b.id; }
+  trackName(_: number, x: { name: string }) { return x.name; }
 }
+
+/** Numbers that only managers get arrive as undefined for the counter. */
+function n(v: number | null | undefined): number { return Number(v) || 0; }

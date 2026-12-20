@@ -1,493 +1,322 @@
-<div class="db">
+<div class="ui-page db">
 
-  <!-- ══ PAGE HEADER ══ -->
-  <div class="db-header">
-    <div class="db-title-block">
+  <!-- ── Title, the day shown, and the day picker ─────────────────── -->
+  <header class="db-head">
+    <div>
       <h1>Dashboard</h1>
-      <span class="db-date-str">{{ displayDate }}</span>
+      <p *ngIf="data as d; else waitHeading">
+        <span>{{ heading }}</span>
+        <span class="db-live" *ngIf="d.is_today && !stale"><i aria-hidden="true"></i>Live · updated {{ time12(d.as_of) }}</span>
+        <span class="db-stale" *ngIf="stale">Could not refresh · numbers from {{ time12(d.as_of) }}</span>
+      </p>
+      <ng-template #waitHeading><p>Loading…</p></ng-template>
     </div>
+
     <div class="db-controls">
-      <div class="date-wrap" [class.active]="!isToday">
-        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-        <input type="date" [(ngModel)]="selectedDate" [max]="todayStr" (change)="onDateChange()" />
+      <div class="db-seg" role="group" aria-label="Day">
+        <button type="button" [class.on]="onToday" [attr.aria-pressed]="onToday" (click)="showToday()">Today</button>
+        <button type="button" [class.on]="onYesterday" [attr.aria-pressed]="onYesterday"
+                (click)="showYesterday()" [disabled]="!data">Yesterday</button>
       </div>
-      <button class="ctrl-btn outline" (click)="goToday()" *ngIf="!isToday">Today</button>
-      <button class="ctrl-btn icon" (click)="refresh()" title="Refresh">
-        <svg viewBox="0 0 24 24"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
+      <input #dateBox type="date" class="ui-input db-date" aria-label="Show another day"
+             [value]="data?.date || ''" [max]="today" (change)="onDateInput(dateBox)">
+      <button type="button" class="db-icon-btn" (click)="refresh()" [disabled]="loading"
+              title="Refresh" aria-label="Refresh">
+        <svg [class.spin]="loading" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 11a8 8 0 0 0-14.9-3.9L4 8.5"/><path d="M4 4v4.5h4.5"/>
+          <path d="M4 13a8 8 0 0 0 14.9 3.9l1.1-1.4"/><path d="M20 20v-4.5h-4.5"/>
+        </svg>
       </button>
     </div>
+  </header>
+
+  <!-- ── First load ───────────────────────────────────────────────── -->
+  <div class="db-state" *ngIf="!data && loading">
+    <span class="spinner spinner-dark"></span>
+    <span>Loading the dashboard…</span>
+  </div>
+  <div class="db-state" *ngIf="!data && !loading && error">
+    <b>{{ error }}</b>
+    <button type="button" class="btn btn-primary btn-sm" (click)="refresh()">Try again</button>
   </div>
 
-  <!-- ══ SALES KPI ROW ══ -->
-  <ng-container *ngIf="canSeeSales">
-    <div class="section-title">Sales Overview</div>
-    <div class="kpi-row">
+  <div class="db-body" *ngIf="data as d" [class.is-loading]="loading" [attr.aria-busy]="loading">
 
-      <div class="kpi-card primary">
-        <div class="kpi-top">
-          <span class="kpi-label">Total Sales</span>
-          <div class="kpi-icon orange">
-            <svg viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>
-          </div>
-        </div>
-        <div class="kpi-value">{{ fmtCurrency(data.today_sales) }}</div>
-        <div class="kpi-sub">{{ data.today_bills }} bills · avg ₹{{ data.avg_bill | number:'1.0-0' }}</div>
+    <!-- ── Things to act on ────────────────────────────────────────── -->
+    <nav class="db-alerts" *ngIf="alerts.length" aria-label="Needs attention">
+      <a *ngFor="let a of alerts" class="db-alert" [ngClass]="'db-alert--' + a.kind" [routerLink]="a.link">
+        <span class="db-alert__icon" [ngSwitch]="a.icon" aria-hidden="true">
+          <svg *ngSwitchCase="'calendar'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+          <svg *ngSwitchCase="'clock'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <svg *ngSwitchCase="'slash'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg>
+          <svg *ngSwitchDefault viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
+        </span>
+        <span class="db-alert__text"><b>{{ a.text }}</b><span *ngIf="a.detail"> · {{ a.detail }}</span></span>
+        <span class="db-alert__go">{{ a.action }} <span aria-hidden="true">›</span></span>
+      </a>
+    </nav>
+
+    <!-- ── Key numbers, each against the day before ───────────────── -->
+    <section class="db-kpis" aria-label="Key numbers">
+      <div class="db-kpi" *ngFor="let k of kpis">
+        <span class="db-kpi__label">{{ k.label }}</span>
+        <strong class="db-kpi__value">{{ k.value }}</strong>
+        <span class="db-kpi__foot">
+          <span *ngIf="k.change as c" class="db-chg" [ngClass]="'db-chg--' + c.dir" [title]="c.title">
+            <span aria-hidden="true">{{ arrow(c) }}</span>{{ c.text }}<span class="sr-only"> ({{ c.title }})</span>
+          </span>
+          <span>{{ k.compare }}</span>
+        </span>
       </div>
+    </section>
 
-      <div class="kpi-card">
-        <div class="kpi-top">
-          <span class="kpi-label">Cash Sales</span>
-          <div class="kpi-icon green">
-            <svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M12 12h.01M6 12h.01M18 12h.01"/></svg>
-          </div>
-        </div>
-        <div class="kpi-value green-val">{{ fmtCurrency(data.cash_total) }}</div>
-        <div class="kpi-bar-wrap"><div class="kpi-bar green-bar" [style.width.%]="cashPct"></div></div>
-        <div class="kpi-sub">{{ cashPct }}% of total</div>
-      </div>
+    <div class="db-grid" [class.db-grid--counter]="!d.money">
 
-      <div class="kpi-card">
-        <div class="kpi-top">
-          <span class="kpi-label">UPI Sales</span>
-          <div class="kpi-icon purple">
-            <svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>
-          </div>
-        </div>
-        <div class="kpi-value purple-val">{{ fmtCurrency(data.upi_total) }}</div>
-        <div class="kpi-bar-wrap"><div class="kpi-bar purple-bar" [style.width.%]="upiPct"></div></div>
-        <div class="kpi-sub">{{ upiPct }}% of total</div>
-      </div>
-
-      <div class="kpi-card">
-        <div class="kpi-top">
-          <span class="kpi-label">Card Sales</span>
-          <div class="kpi-icon blue">
-            <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
-          </div>
-        </div>
-        <div class="kpi-value blue-val">{{ fmtCurrency(data.card_total) }}</div>
-        <div class="kpi-bar-wrap"><div class="kpi-bar blue-bar" [style.width.%]="cardPct"></div></div>
-        <div class="kpi-sub">{{ cardPct }}% of total</div>
-      </div>
-
-      <div class="kpi-card">
-        <div class="kpi-top">
-          <span class="kpi-label">Discounts</span>
-          <div class="kpi-icon amber">
-            <svg viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/><path d="M7 7h.01"/></svg>
-          </div>
-        </div>
-        <div class="kpi-value amber-val">{{ fmtCurrency(data.discount_total) }}</div>
-        <div class="kpi-sub">given on {{ isToday ? 'today' : 'this day' }}</div>
-      </div>
-
-      <div class="kpi-card clickable" [routerLink]="['/completed']">
-        <div class="kpi-top">
-          <span class="kpi-label">Voided Bills</span>
-          <div class="kpi-icon red">
-            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M4.9 4.9l14.2 14.2"/></svg>
-          </div>
-        </div>
-        <div class="kpi-value red-val">{{ data.void_count }}</div>
-        <div class="kpi-sub">{{ data.void_total ? fmtCurrency(data.void_total) + ' not counted' : 'none' }}</div>
-      </div>
-
-      <div class="kpi-card clickable" [routerLink]="['/pending']">
-        <div class="kpi-top">
-          <span class="kpi-label">Pending Bills</span>
-          <div class="kpi-icon amber">
-            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-          </div>
-        </div>
-        <div class="kpi-value amber-val">{{ data.pending_bills }}</div>
-        <div class="kpi-sub kpi-link">View pending →</div>
-      </div>
-
-    </div>
-  </ng-container>
-
-  <!-- ══ CHARTS (Admin) ══ -->
-  <ng-container *ngIf="canSeeSales">
-
-    <div class="section-title">Sales Analytics</div>
-
-    <!-- Hourly Stacked Bar — full width -->
-    <div class="chart-card mb14">
-      <div class="chart-card-head">
-        <div>
-          <h3>Hourly Sales Breakdown</h3>
-          <p>Units sold per hour, stacked by item (top 12) · {{ displayDate }}</p>
-        </div>
-        <div class="chart-badge">Stacked Bar</div>
-      </div>
-      <div class="chart-area h300" *ngIf="hasHourData; else noHour">
-        <canvas baseChart [data]="hourChartData" [options]="hourChartOptions" chartType="bar"></canvas>
-      </div>
-      <ng-template #noHour>
-        <div class="chart-empty">
-          <svg viewBox="0 0 24 24"><rect x="3" y="13" width="4" height="8" rx="1"/><rect x="10" y="9" width="4" height="12" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>
-          No hourly data for this date
-        </div>
-      </ng-template>
-    </div>
-
-    <!-- Items Sold + Payment Mode — side by side -->
-    <div class="chart-row2 mb24">
-
-      <!-- Items Sold -->
-      <div class="chart-card">
-        <div class="chart-card-head">
+      <!-- ── Sales by hour ─────────────────────────────────────────── -->
+      <section class="db-card db-hours" aria-labelledby="db-h-hours">
+        <header class="db-card__head">
           <div>
-            <h3>Items Sold</h3>
-            <p>{{ itemChartCount }} product{{ itemChartCount === 1 ? '' : 's' }} by units · {{ itemRangeLabel }}</p>
+            <h2 id="db-h-hours">{{ d.money ? 'Sales by hour' : 'Bills by hour' }}</h2>
+            <p class="db-card__sub" *ngIf="peak; else noPeak">
+              Busiest{{ d.is_today ? ' so far' : '' }}: <b>{{ peak.range }}</b>
+              · {{ d.money ? rupees(peak.value) + ' from ' : '' }}{{ peak.bills }} bill{{ peak.bills === 1 ? '' : 's' }}
+            </p>
+            <ng-template #noPeak>
+              <p class="db-card__sub">{{ d.is_today ? 'No bills yet today' : 'No bills on this day' }}</p>
+            </ng-template>
           </div>
-          <div class="chart-badge">Scrollable</div>
-        </div>
-        <div class="item-range-row">
-          <label>From</label>
-          <input type="date" [(ngModel)]="itemStart" [max]="itemEnd || todayStr" />
-          <label>To</label>
-          <input type="date" [(ngModel)]="itemEnd"   [min]="itemStart" [max]="todayStr" />
-          <button class="item-range-btn" (click)="applyItemRange()">Apply</button>
-          <button class="item-range-reset" (click)="itemStart=todayStr; itemEnd=todayStr; applyItemRange()">Today</button>
-        </div>
-        <div class="chart-area chart-area--scroll" *ngIf="hasItemData; else noItem">
-          <div class="chart-canvas-wrap" [style.height.px]="itemChartHeight">
-            <canvas baseChart [data]="itemChartData" [options]="itemChartOptions" chartType="bar"></canvas>
+          <div class="db-toggle" role="group" aria-label="Show as" *ngIf="hasHourData">
+            <button type="button" [class.on]="hoursView === 'chart'" (click)="hoursView = 'chart'">Chart</button>
+            <button type="button" [class.on]="hoursView === 'table'" (click)="hoursView = 'table'">Table</button>
           </div>
-        </div>
-        <ng-template #noItem>
-          <div class="chart-empty">
-            <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-            No item sales data
-          </div>
-        </ng-template>
-      </div>
+        </header>
 
-      <!-- Payment Mode -->
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <div>
-            <h3>Payment Mode</h3>
-            <p>Revenue by payment method · {{ displayDate }}</p>
-          </div>
-          <div class="chart-badge">Bar</div>
-        </div>
-
-        <!-- Summary pills always visible -->
-        <div class="pay-summary">
-          <div class="pay-pill green">
-            <div class="pp-dot green-dot"></div>
-            <div>
-              <div class="pp-val">{{ fmtCurrency(data.cash_total) }}</div>
-              <div class="pp-lbl">Cash</div>
+        <ng-container *ngIf="hasHourData; else hoursEmpty">
+          <ng-container *ngIf="hoursView === 'chart'">
+            <div class="db-legend">
+              <span><i class="db-key db-key--cur"></i>{{ curLabel }}</span>
+              <span><i class="db-key db-key--prev"></i>{{ prevLabel }}{{ d.is_today ? ' (whole day)' : '' }}</span>
             </div>
-          </div>
-          <div class="pay-sep"></div>
-          <div class="pay-pill purple">
-            <div class="pp-dot purple-dot"></div>
-            <div>
-              <div class="pp-val">{{ fmtCurrency(data.upi_total) }}</div>
-              <div class="pp-lbl">UPI</div>
+            <div class="db-chart db-chart--hours">
+              <canvas baseChart [type]="'bar'" [data]="hoursChart" [options]="hoursOptions" [legend]="false"
+                      role="img" [attr.aria-label]="(d.money ? 'Sales' : 'Bills') + ' by hour: ' + curLabel + ' in orange, ' + prevLabel + ' in grey'"></canvas>
             </div>
-          </div>
-          <div class="pay-sep"></div>
-          <div class="pay-pill blue">
-            <div class="pp-dot blue-dot"></div>
-            <div>
-              <div class="pp-val">{{ fmtCurrency(data.card_total) }}</div>
-              <div class="pp-lbl">Card</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="chart-area h280" *ngIf="hasPayData; else noPay">
-          <canvas baseChart [data]="payChartData" [options]="payChartOptions" chartType="bar"></canvas>
-        </div>
-        <ng-template #noPay>
-          <div class="chart-empty">
-            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
-            No payment data
-          </div>
-        </ng-template>
-      </div>
-
-    </div>
-
-  </ng-container>
-
-  <!-- ══ SALES vs EXPENSES ══ -->
-  <ng-container *ngIf="canSeeSales">
-    <div class="section-title">Sales vs Daily Expenses</div>
-
-    <!-- KPI row: Total Spend + Net Profit -->
-    <div class="spend-kpi-row">
-      <div class="spend-kpi red">
-        <div class="sk-label">Total Expenses</div>
-        <div class="sk-value">{{ fmtCurrency(totalSpend) }}</div>
-        <div class="sk-sub">{{ spendPct }}% of sales</div>
-        <div class="sk-bar-wrap"><div class="sk-bar red-bar" [style.width.%]="spendPct > 100 ? 100 : spendPct"></div></div>
-      </div>
-      <div class="spend-kpi" [class.profit]="netProfit >= 0" [class.loss]="netProfit < 0">
-        <div class="sk-label">Net Profit</div>
-        <div class="sk-value">{{ netProfit < 0 ? '-' : '' }}{{ fmtCurrency(netProfit < 0 ? -netProfit : netProfit) }}</div>
-        <div class="sk-sub">{{ netProfit >= 0 ? 'Profit after expenses' : 'Loss today' }}</div>
-        <div class="sk-badge" [class.green-badge]="netProfit >= 0" [class.red-badge]="netProfit < 0">
-          {{ netProfit >= 0 ? '▲' : '▼' }} {{ netProfit >= 0 ? 'Profitable' : 'In Loss' }}
-        </div>
-      </div>
-    </div>
-
-    <!-- Expenses breakdown chart + records -->
-    <div class="spend-body mb24">
-
-      <!-- Chart side -->
-      <div class="chart-card">
-        <div class="chart-card-head">
-          <div>
-            <h3>Sales vs Expenses</h3>
-            <p>Sales compared to each expense · {{ displayDate }}</p>
-          </div>
-          <div class="chart-badge">Comparison</div>
-        </div>
-        <div class="chart-area h300" *ngIf="hasSpendData; else noSpend">
-          <canvas baseChart [data]="spendChartData" [options]="spendChartOptions" chartType="bar"></canvas>
-        </div>
-        <ng-template #noSpend>
-          <div class="chart-empty">
-            <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 110 20A10 10 0 0112 2zm0 6v4l3 2"/></svg>
-            No expense records for this date
-          </div>
-        </ng-template>
-      </div>
-
-      <!-- Records side -->
-      <div class="chart-card spend-list-card">
-        <div class="chart-card-head">
-          <div>
-            <h3>Expense Records</h3>
-            <p>All entries for {{ displayDate }}</p>
-          </div>
-          <div class="chart-badge">{{ spendRecords.length }} entries</div>
-        </div>
-
-        <ng-container *ngIf="spendRecords.length > 0; else noRecords">
-          <!-- Category summary pills -->
-          <div class="spend-cats">
-            <div class="spend-cat" *ngFor="let b of spendBreakdown">
-              <span class="sc-dot"></span>
-              <span class="sc-reason">{{ b.reason }}</span>
-              <span class="sc-amt">{{ fmtCurrency(b.total) }}</span>
-            </div>
-          </div>
-
-          <!-- Individual records -->
-          <div class="spend-records">
-            <div class="spend-row" *ngFor="let r of spendRecords">
-              <div class="sr-left">
-                <div class="sr-reason">{{ r.reason }}</div>
-                <div class="sr-time">{{ r.time }}</div>
-              </div>
-              <div class="sr-amount">₹{{ r.amount | number:'1.0-2' }}</div>
-            </div>
-          </div>
-
-          <!-- Total footer -->
-          <div class="spend-total-row">
-            <span>Total Expenses</span>
-            <span class="st-val">{{ fmtCurrency(totalSpend) }}</span>
+          </ng-container>
+          <div class="db-table-wrap" *ngIf="hoursView === 'table'">
+            <table class="db-table">
+              <thead>
+                <tr><th>Hour</th><th class="num">{{ curLabel }}</th><th class="num">{{ prevLabel }}</th></tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let r of hourRows" [class.is-hi]="r === peak">
+                  <td>{{ r.range }}</td>
+                  <td class="num">
+                    <ng-container *ngIf="r.value !== null; else notYet">
+                      {{ d.money ? rupees(r.value) : r.bills }}<small *ngIf="d.money">{{ r.bills }} bill{{ r.bills === 1 ? '' : 's' }}</small>
+                    </ng-container>
+                    <ng-template #notYet><span class="muted">—</span></ng-template>
+                  </td>
+                  <td class="num">
+                    {{ d.money ? rupees(r.prevValue) : r.prevBills }}<small *ngIf="d.money">{{ r.prevBills }} bill{{ r.prevBills === 1 ? '' : 's' }}</small>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </ng-container>
-
-        <ng-template #noRecords>
-          <div class="chart-empty">
-            <svg viewBox="0 0 24 24"><path d="M9 14l-4-4 4-4M15 10h6M15 14h6"/></svg>
-            No expenses recorded
+        <ng-template #hoursEmpty>
+          <div class="db-empty">
+            <b>{{ d.is_today ? 'No bills yet today' : 'No bills on this day' }}</b>
+            <span>{{ d.is_today ? 'Sales show up here hour by hour as bills are completed.' : 'Pick another day above.' }}</span>
           </div>
         </ng-template>
-      </div>
+      </section>
 
-    </div>
-  </ng-container>
-
-  <!-- ══ BUSINESS SNAPSHOT ══ -->
-  <ng-container *ngIf="canSeeSales">
-    <div class="section-title">Business Snapshot</div>
-    <div class="snap-grid">
-      <div class="snap-card clickable" [routerLink]="['/products']"><div class="snap-icon blue">📦</div><div class="snap-val">{{ data.products }}</div><div class="snap-lbl">Menu items</div></div>
-      <div class="snap-card clickable" [routerLink]="['/products']">
-        <div class="snap-icon red">🚫</div>
-        <div class="snap-val" [class.red-text]="data.products_sold_out > 0">{{ data.products_sold_out }}</div>
-        <div class="snap-lbl">Sold out now</div>
-        <div class="snap-pct link-hint" *ngIf="data.products_sold_out">Put back on sale →</div>
-      </div>
-      <div class="snap-card"><div class="snap-icon purple">🗂</div><div class="snap-val">{{ data.categories }}</div><div class="snap-lbl">Categories</div></div>
-      <div class="snap-card clickable" [routerLink]="['/day-close']">
-        <div class="snap-icon green">🧾</div>
-        <div class="snap-val green-text">Z</div>
-        <div class="snap-lbl">Day close</div>
-        <div class="snap-pct link-hint">Count cash →</div>
-      </div>
-    </div>
-  </ng-container>
-
-  <!-- ══ RANGE REPORT ══ -->
-  <ng-container *ngIf="canSeeSales">
-    <div class="section-title">Period Summary — Sales &amp; Expenses</div>
-
-    <!-- Date range controls -->
-    <div class="range-controls">
-      <div class="range-label">From</div>
-      <div class="date-wrap" [class.active]="true">
-        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-        <input type="date" [(ngModel)]="rangeStart" [max]="rangeEnd" (change)="loadRange()" />
-      </div>
-      <div class="range-label">To</div>
-      <div class="date-wrap" [class.active]="true">
-        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-        <input type="date" [(ngModel)]="rangeEnd" [max]="todayStr" [min]="rangeStart" (change)="loadRange()" />
-      </div>
-      <button class="ctrl-btn icon" (click)="loadRange()" title="Refresh">
-        <svg viewBox="0 0 24 24"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
-      </button>
-      <span class="range-days-badge" *ngIf="rangeDays > 0">{{ rangeDays }} days</span>
-    </div>
-
-    <!-- KPI summary cards -->
-    <div class="range-kpi-row" *ngIf="rangeData">
-      <div class="range-kpi green">
-        <div class="rk-icon">💰</div>
-        <div class="rk-label">Total Sales</div>
-        <div class="rk-value">{{ fmtCurrency(rangeData.total_sales) }}</div>
-        <div class="rk-sub">{{ rangeData.total_bills }} bills · {{ rangeDays }} days</div>
-      </div>
-      <div class="range-kpi green-sm">
-        <div class="rk-icon">🏦</div>
-        <div class="rk-label">Cash</div>
-        <div class="rk-value sm">{{ fmtCurrency(rangeData.cash_total) }}</div>
-        <div class="rk-sub">{{ rangeData.total_sales ? (rangeData.cash_total / rangeData.total_sales * 100 | number:'1.0-0') : 0 }}% of sales</div>
-      </div>
-      <div class="range-kpi purple-sm">
-        <div class="rk-icon">📱</div>
-        <div class="rk-label">UPI</div>
-        <div class="rk-value sm">{{ fmtCurrency(rangeData.upi_total) }}</div>
-        <div class="rk-sub">{{ rangeData.total_sales ? (rangeData.upi_total / rangeData.total_sales * 100 | number:'1.0-0') : 0 }}% of sales</div>
-      </div>
-      <div class="range-kpi blue-sm" *ngIf="rangeData.card_total">
-        <div class="rk-icon">💳</div>
-        <div class="rk-label">Card</div>
-        <div class="rk-value sm">{{ fmtCurrency(rangeData.card_total) }}</div>
-        <div class="rk-sub">{{ rangeData.total_sales ? (rangeData.card_total / rangeData.total_sales * 100 | number:'1.0-0') : 0 }}% of sales</div>
-      </div>
-      <div class="range-kpi red">
-        <div class="rk-icon">🧾</div>
-        <div class="rk-label">Total Expenses</div>
-        <div class="rk-value">{{ fmtCurrency(rangeData.total_spend) }}</div>
-        <div class="rk-sub">{{ rangeData.total_sales ? (rangeData.total_spend / rangeData.total_sales * 100 | number:'1.0-0') : 0 }}% of sales</div>
-      </div>
-      <div class="range-kpi" [class.in-hand]="rangeData.net_profit >= 0" [class.in-loss]="rangeData.net_profit < 0">
-        <div class="rk-icon">{{ rangeData.net_profit >= 0 ? '✅' : '⚠️' }}</div>
-        <div class="rk-label">In Hand</div>
-        <div class="rk-value" [class.green-val]="rangeData.net_profit >= 0" [class.red-val2]="rangeData.net_profit < 0">
-          {{ rangeData.net_profit < 0 ? '-' : '' }}{{ fmtCurrency(rangeData.net_profit < 0 ? -rangeData.net_profit : rangeData.net_profit) }}
-        </div>
-        <div class="rk-sub">{{ rangeData.net_profit >= 0 ? 'Net profit' : 'Net loss' }}</div>
-      </div>
-    </div>
-
-    <!-- Expense breakdown pills -->
-    <div class="range-spend-cats" *ngIf="rangeData?.spend_breakdown?.length">
-      <div class="rsc-title">Expense categories</div>
-      <div class="rsc-pills">
-        <div class="rsc-pill" *ngFor="let b of rangeData.spend_breakdown">
-          <span class="rsc-reason">{{ b.reason }}</span>
-          <span class="rsc-amt">{{ fmtCurrency(b.total) }}</span>
-          <span class="rsc-count">{{ b.count }}×</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Daily chart -->
-    <div class="chart-card mb24">
-      <div class="chart-card-head">
-        <div>
-          <h3>Daily Sales vs Expenses</h3>
-          <p>Each day's revenue and spend · {{ rangeStart | date:'dd MMM' }} – {{ rangeEnd | date:'dd MMM yyyy' }}</p>
-        </div>
-        <div class="chart-badge">{{ rangeDays }}-day view</div>
-      </div>
-      <div class="chart-area h320" *ngIf="hasRangeChart && !loadingRange; else rangeEmpty">
-        <canvas baseChart [data]="rangeChartData" [options]="rangeChartOptions" chartType="bar"></canvas>
-      </div>
-      <ng-template #rangeEmpty>
-        <div class="chart-empty">
-          <svg viewBox="0 0 24 24"><rect x="3" y="13" width="4" height="8" rx="1"/><rect x="10" y="9" width="4" height="12" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>
-          {{ loadingRange ? 'Loading...' : 'No data for this range' }}
-        </div>
-      </ng-template>
-    </div>
-  </ng-container>
-
-  <!-- ══ CASHIER: QUICK STATUS ══ -->
-  <ng-container *ngIf="!canSeeSales">
-    <div class="section-title">Counter</div>
-    <div class="snap-grid mb24">
-      <div class="snap-card clickable" [routerLink]="['/pending']">
-        <div class="snap-icon amber">⏳</div>
-        <div class="snap-val amber-text">{{ data.pending_bills }}</div>
-        <div class="snap-lbl">Held bills</div>
-        <div class="snap-pct link-hint">Open →</div>
-      </div>
-      <div class="snap-card clickable" [routerLink]="['/billing']">
-        <div class="snap-icon red">🚫</div>
-        <div class="snap-val" [class.red-text]="data.products_sold_out > 0">{{ data.products_sold_out }}</div>
-        <div class="snap-lbl">Sold out now</div>
-        <div class="snap-pct link-hint">Billing →</div>
-      </div>
-      <div class="snap-card clickable" [routerLink]="['/completed']">
-        <div class="snap-icon green">✅</div>
-        <div class="snap-val green-text">{{ data.today_bills }}</div>
-        <div class="snap-lbl">Bills completed</div>
-        <div class="snap-pct link-hint">Reprint →</div>
-      </div>
-    </div>
-  </ng-container>
-
-  <!-- ══ CASHIER: ITEMS SOLD TODAY ══ -->
-  <ng-container *ngIf="!canSeeSales">
-    <div class="section-title">Items Sold — {{ isToday ? 'Today' : displayDate }}</div>
-
-    <div class="chart-card mb24">
-      <div class="chart-card-head">
-        <div>
-          <h3>Per Product Count</h3>
-          <p>Completed bills only · {{ todayItemsTotal }} units total</p>
-        </div>
-        <div class="chart-badge">{{ todayItems.length }} items</div>
-      </div>
-
-      <ng-container *ngIf="todayItems.length > 0; else noItemsCashier">
-        <div class="spend-records">
-          <div class="spend-row" *ngFor="let it of todayItems">
-            <div class="sr-left">
-              <div class="sr-reason">{{ it.item_name }}</div>
-            </div>
-            <div class="sr-amount">{{ it.total_count }}</div>
+      <!-- ── Payments and order type (managers) ────────────────────── -->
+      <section class="db-card db-pay" *ngIf="d.money" aria-labelledby="db-h-pay">
+        <header class="db-card__head">
+          <div>
+            <h2 id="db-h-pay">Payments</h2>
+            <p class="db-card__sub">How customers paid</p>
           </div>
-        </div>
-        <div class="spend-total-row">
-          <span>Total Units</span>
-          <span class="st-val">{{ todayItemsTotal }}</span>
-        </div>
-      </ng-container>
+        </header>
 
-      <ng-template #noItemsCashier>
-        <div class="chart-empty">
-          <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-          {{ loadingTodayItems ? 'Loading...' : 'No items sold yet' }}
+        <ng-container *ngIf="payTotal; else payEmpty">
+          <div class="db-split" role="img" [attr.aria-label]="payAria">
+            <ng-container *ngFor="let p of pay">
+              <span *ngIf="p.amount > 0" [style.flex-grow]="p.amount" [style.background]="p.color"></span>
+            </ng-container>
+          </div>
+          <ul class="db-pay__list">
+            <li *ngFor="let p of pay">
+              <i class="db-dot" [style.background]="p.color" aria-hidden="true"></i>
+              <span>{{ p.label }}</span>
+              <b>{{ rupees(p.amount, true) }}</b>
+              <span class="db-pay__pct">{{ pct(p.share) }}</span>
+            </li>
+          </ul>
+        </ng-container>
+        <ng-template #payEmpty><p class="db-empty db-empty--sm">No payments {{ d.is_today ? 'yet today' : 'on this day' }}.</p></ng-template>
+
+        <h3 class="db-subhead">Order type</h3>
+        <ul class="db-bars">
+          <li *ngFor="let o of orderRows">
+            <div class="db-bars__row">
+              <span>{{ o.label }}</span>
+              <span class="muted">{{ o.bills }} bill{{ o.bills === 1 ? '' : 's' }}</span>
+              <b>{{ rupees(o.amount) }}</b>
+            </div>
+            <div class="db-meter"><span [style.width.%]="o.share"></span></div>
+          </li>
+        </ul>
+
+        <p class="db-pay__foot" *ngIf="(d.sales.discounts || 0) > 0">
+          Discounts given: <b>{{ rupees(d.sales.discounts, true) }}</b>
+        </p>
+      </section>
+
+      <!-- ── Last 7 days ───────────────────────────────────────────── -->
+      <section class="db-card db-week" aria-labelledby="db-h-week">
+        <header class="db-card__head">
+          <div>
+            <h2 id="db-h-week">Last 7 days</h2>
+            <p class="db-card__sub">{{ weekRange }}</p>
+          </div>
+          <div class="db-toggle" role="group" aria-label="Show as">
+            <button type="button" [class.on]="weekView === 'chart'" (click)="weekView = 'chart'">Chart</button>
+            <button type="button" [class.on]="weekView === 'table'" (click)="weekView = 'table'">Table</button>
+          </div>
+        </header>
+        <div class="db-week__sum">
+          <strong>{{ weekValue }}</strong>
+          <span class="muted" *ngIf="weekSub">{{ weekSub }}</span>
+          <ng-container *ngIf="weekChange as c">
+            <span class="db-chg" [ngClass]="'db-chg--' + c.dir" [title]="c.title">
+              <span aria-hidden="true">{{ arrow(c) }}</span>{{ c.text }}<span class="sr-only"> ({{ c.title }})</span>
+            </span>
+            <span class="muted">vs the 7 days before</span>
+          </ng-container>
         </div>
-      </ng-template>
+        <ng-container *ngIf="weekView === 'chart'">
+          <div class="db-chart db-chart--week">
+            <canvas baseChart [type]="'bar'" [data]="weekChart" [options]="weekOptions" [legend]="false"
+                    (chartClick)="onWeekClick($event)"
+                    role="img" [attr.aria-label]="(d.money ? 'Sales' : 'Bills') + ' for each of the last 7 days; the day shown is in orange'"></canvas>
+          </div>
+          <p class="db-hint">Orange is the day shown. Tap another day to open it.</p>
+        </ng-container>
+        <div class="db-table-wrap" *ngIf="weekView === 'table'">
+          <table class="db-table">
+            <thead>
+              <tr><th>Day</th><th class="num">Bills</th><th class="num" *ngIf="d.money">Sales</th></tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let r of weekRows" [class.is-hi]="r.selected">
+                <td><button type="button" class="db-daylink" (click)="pickDay(r.day)">{{ r.label }}</button></td>
+                <td class="num">{{ r.bills }}</td>
+                <td class="num" *ngIf="d.money">{{ rupees(r.value) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ── Best sellers ──────────────────────────────────────────── -->
+      <section class="db-card db-top" aria-labelledby="db-h-top">
+        <header class="db-card__head">
+          <div>
+            <h2 id="db-h-top">Best sellers</h2>
+            <p class="db-card__sub">Most sold {{ d.is_today ? 'today' : 'on ' + dayShort(d.date) }}</p>
+          </div>
+          <a class="db-more" routerLink="/reports" *ngIf="d.money">Reports ›</a>
+        </header>
+        <ol class="db-top__list" *ngIf="d.top_items.length; else topEmpty">
+          <li *ngFor="let it of d.top_items; let i = index; trackBy: trackName">
+            <span class="db-rank">{{ i + 1 }}</span>
+            <div class="db-top__main">
+              <div class="db-top__row">
+                <span class="db-top__name" [title]="it.name">{{ it.name }}</span>
+                <span class="db-top__qty">{{ it.qty }} sold</span>
+                <b class="db-top__amt" *ngIf="d.money">{{ rupees(it.amount) }}</b>
+              </div>
+              <div class="db-meter db-meter--thin"><span [style.width.%]="it.qty / maxQty * 100"></span></div>
+            </div>
+          </li>
+        </ol>
+        <ng-template #topEmpty>
+          <p class="db-empty db-empty--sm">Nothing sold {{ d.is_today ? 'yet today' : 'on this day' }}.</p>
+        </ng-template>
+      </section>
+
+      <!-- ── Expenses (managers) ───────────────────────────────────── -->
+      <section class="db-card db-spend" *ngIf="d.expenses as e" aria-labelledby="db-h-spend">
+        <header class="db-card__head">
+          <div>
+            <h2 id="db-h-spend">Expenses</h2>
+            <p class="db-card__sub">{{ e.count ? e.count + ' recorded' : 'Money spent from the shop' }}</p>
+          </div>
+          <a class="db-more" routerLink="/expenses">Daily Spend ›</a>
+        </header>
+        <div class="db-spend__total">
+          <strong>{{ rupees(e.total, true) }}</strong>
+          <span class="muted" *ngIf="e.cash > 0 && e.cash !== e.total">{{ rupees(e.cash, true) }} of it in cash</span>
+        </div>
+        <ul class="db-spend__list" *ngIf="e.rows.length; else spendEmpty">
+          <li *ngFor="let x of e.rows | slice:0:5">
+            <div>
+              <b [title]="x.reason">{{ x.reason }}</b>
+              <span class="muted">{{ x.time ? time12(x.time) + ' · ' : '' }}{{ paymentLabels[x.payment_mode] || x.payment_mode }}</span>
+            </div>
+            <span class="num">{{ rupees(x.amount, true) }}</span>
+          </li>
+        </ul>
+        <p class="db-spend__more" *ngIf="spendMore">+{{ spendMore }} more on Daily Spend</p>
+        <ng-template #spendEmpty>
+          <p class="db-empty db-empty--sm">No expenses recorded {{ d.is_today ? 'today' : 'on this day' }}.</p>
+        </ng-template>
+        <div class="db-spend__foot">
+          <span>Sales after expenses</span>
+          <b>{{ rupees((d.sales.net || 0) - e.total, true) }}</b>
+        </div>
+      </section>
+
+      <!-- ── Latest bills ──────────────────────────────────────────── -->
+      <section class="db-card db-recent" aria-labelledby="db-h-recent">
+        <header class="db-card__head">
+          <div>
+            <h2 id="db-h-recent">Latest bills</h2>
+            <p class="db-card__sub">{{ d.is_today ? 'The most recent completed bills' : 'The last bills of ' + dayShort(d.date) }}</p>
+          </div>
+          <a class="db-more" routerLink="/completed">All bills ›</a>
+        </header>
+        <div class="db-table-wrap" *ngIf="d.recent_bills.length; else recentEmpty">
+          <table class="db-table db-bills">
+            <thead>
+              <tr>
+                <th>Token</th><th>Time</th><th>Customer / order</th><th class="num">Items</th>
+                <th>Billed by</th><th>Paid by</th><th class="num" *ngIf="d.money">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let b of d.recent_bills; trackBy: trackBill">
+                <td class="c-token">#{{ b.token_no ?? b.id }}</td>
+                <td class="c-time">{{ time12(b.time) }}</td>
+                <td class="c-name">{{ billLabel(b) }}<span class="muted" *ngIf="b.customer_name"> · {{ orderLabels[b.order_type] || b.order_type }}</span></td>
+                <td class="num c-items">{{ b.items }}</td>
+                <td class="c-staff">{{ b.staff || '—' }}</td>
+                <td class="c-pay"><i class="db-dot" [style.background]="paymentColors[b.payment_mode] || '#94a3b8'" aria-hidden="true"></i>{{ paymentLabels[b.payment_mode] || b.payment_mode }}</td>
+                <td class="num c-amt" *ngIf="d.money">{{ rupees(b.grand_total, true) }}</td>
+                <td class="c-meta">{{ time12(b.time) }} · {{ b.items }} item{{ b.items === 1 ? '' : 's' }}{{ b.staff ? ' · ' + b.staff : '' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <ng-template #recentEmpty>
+          <p class="db-empty db-empty--sm">No completed bills {{ d.is_today ? 'yet today' : 'on this day' }}.</p>
+        </ng-template>
+      </section>
+
     </div>
-  </ng-container>
-
+  </div>
 </div>
