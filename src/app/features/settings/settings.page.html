@@ -17,7 +17,7 @@
   <ng-container *ngIf="tab === 'printer'">
     <div class="ui-card">
       <h2>How this device prints</h2>
-      <p>Every till can print differently: a Windows PC through the Print Bridge, an Android tablet through RawBT.</p>
+      <p>Choose a print method for this till. Other devices keep their own settings.</p>
 
       <div class="methods">
         <button type="button" *ngFor="let m of methods" class="method" [class.method--on]="s.method === m.key" (click)="setMethod(m.key)">
@@ -33,9 +33,9 @@
     <div class="ui-card" *ngIf="s.method === 'bridge'">
       <h2>Print Bridge</h2>
       <p>
-        A small free program on this computer that sends the receipt straight to the printer.
-        Install it once: copy the <code>print-bridge</code> folder to the PC, install Node.js LTS, and double-click
-        <code>windows\install-startup.bat</code>. The first time, Chrome asks to allow access to devices on the local network — choose <b>Allow</b>.
+        On Windows, install Node.js LTS, copy the <code>print-bridge</code> folder to the billing PC
+        and open <code>windows\start-bridge.bat</code>. Keep its window open.
+        If your browser asks for local network access, allow it for the café site.
       </p>
 
       <div class="ui-form-grid">
@@ -61,7 +61,7 @@
       <div class="ui-label sub-head">Printer</div>
       <div class="seg">
         <button type="button" [class.on]="targetType === 'network'" (click)="targetType = 'network'">Network (LAN) printer</button>
-        <button type="button" [class.on]="targetType === 'system'" (click)="targetType = 'system'">USB printer (installed on this PC)</button>
+        <button type="button" [class.on]="targetType === 'system'" (click)="targetType = 'system'">USB printer</button>
       </div>
 
       <div class="ui-form-grid" *ngIf="targetType === 'network'">
@@ -110,11 +110,19 @@
     <!-- Browser -->
     <div class="ui-card" *ngIf="s.method === 'browser'">
       <h2>Browser print dialog</h2>
-      <p>
-        Works with any printer that has a driver. Make the receipt printer the default printer, and in the dialog set margins to <b>None</b>.
-        To print with one click and no dialog, start Chrome from a shortcut with <code>--kiosk-printing</code> added after
-        <code>chrome.exe</code>. The page size is set to the paper width below, so there is no blank paper after the receipt.
-      </p>
+      <p>Choose the {{ s.paper }} mm roll in the print dialog. Set margins to <b>None</b> and scale to <b>100%</b>.
+        Turn off headers and footers. Use black and white for thermal paper.</p>
+      <div class="ui-field">
+        <label for="st-length" class="ui-label">Paper length</label>
+        <select id="st-length" class="ui-input" [(ngModel)]="s.useRollLength">
+          <option [ngValue]="true">Continuous roll · start at top</option>
+          <option [ngValue]="false">Exact receipt length · custom page or PDF</option>
+        </select>
+        <span class="ui-hint" *ngIf="s.useRollLength">For Windows roll printers, enable blank space removal in the driver if available.
+          If the full sheet feeds out, try exact length or use Print Bridge with USB.</span>
+        <span class="ui-hint" *ngIf="!s.useRollLength">For printers that accept a different length for every bill.
+          If a large gap appears above the logo, switch to continuous roll.</span>
+      </div>
     </div>
 
     <!-- Paper & behaviour -->
@@ -135,7 +143,14 @@
           </select>
           <span class="ui-hint">If the test page’s number line wraps, choose a smaller number.</span>
         </div>
-        <div class="ui-field">
+        <div class="ui-field" *ngIf="s.method !== 'browser' && !s.autoCut">
+          <label class="ui-label" for="st-feed">Extra lines before tearing</label>
+          <select id="st-feed" class="ui-input" [(ngModel)]="s.tearFeed">
+            <option *ngFor="let n of [0, 1, 2, 3, 4, 5]" [ngValue]="n">{{ n }} {{ n === 1 ? 'line' : 'lines' }}</option>
+          </select>
+          <span class="ui-hint">Start with 2. Use the lowest setting that lets you tear below the last line.</span>
+        </div>
+        <div class="ui-field" *ngIf="s.method !== 'browser'">
           <label class="ui-label" for="st-copies">Copies per bill</label>
           <select id="st-copies" class="ui-input" [(ngModel)]="s.copies">
             <option [ngValue]="1">1</option>
@@ -146,6 +161,11 @@
       </div>
 
       <div class="checks">
+        <label class="ui-check" *ngIf="s.method === 'bridge'">
+          <input id="st-logo" type="checkbox" [(ngModel)]="s.printLogo" />
+          Print café logo (requires GS v 0 graphics support)
+        </label>
+        <span class="ui-hint" *ngIf="s.method === 'bridge' && s.printLogo">Use Test print first. Turn the logo off if you see stray symbols.</span>
         <label class="ui-check"><input type="checkbox" [(ngModel)]="s.autoPrint" /> Print automatically when a bill is completed</label>
         <label class="ui-check"><input type="checkbox" [(ngModel)]="s.markDuplicates" /> Mark reprints as “DUPLICATE”</label>
         <label class="ui-check" *ngIf="s.method !== 'browser'"><input type="checkbox" [(ngModel)]="s.autoCut" /> Printer has an auto-cutter (cut after each receipt)</label>
@@ -154,7 +174,7 @@
     </div>
 
     <div class="sticky-actions">
-      <button class="btn btn-ghost" (click)="resetPrinter()">Reset to defaults</button>
+      <button class="btn btn-ghost" (click)="resetPrinter()" aria-label="Reset to defaults">Reset<span class="reset-extra">&nbsp;to defaults</span></button>
       <span class="grow"></span>
       <button class="btn btn-outline" (click)="testPrint()" [disabled]="testing || s.method === 'none'">{{ testing ? 'Printing…' : 'Test print' }}</button>
       <button class="btn btn-primary" (click)="savePrinter()" [disabled]="!dirty">{{ dirty ? 'Save' : 'Saved' }}</button>

@@ -343,8 +343,12 @@ $radius:  14px;
   }
 
   .bill-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
+  .bc-top, .bc-footer, .bc-footer__actions { flex-wrap: wrap; gap: 8px; }
+  .bc-btn { height: 38px; }
+  .bc-amount { font-size: 19px; }
+  .bc-customer, .bc-item { overflow-wrap: anywhere; }
 }
 
 

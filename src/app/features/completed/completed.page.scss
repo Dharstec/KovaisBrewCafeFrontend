@@ -1,7 +1,6 @@
 // ═══════════════════════════════════════════
 //  COMPLETED BILLS — Design Tokens
 // ═══════════════════════════════════════════
-$font:    'Inter', system-ui, sans-serif;
 $bg:      #f1f5f9;
 $surface: #ffffff;
 $border:  #e2e8f0;
@@ -18,7 +17,6 @@ $radius:  14px;
 //  WRAPPER
 // ═══════════════════════════════════════════
 .cmp {
-  font-family: $font;
   max-width: 1280px;
   margin: 0 auto;
   padding: 24px var(--page-padding) 60px;
@@ -160,7 +158,6 @@ $radius:  14px;
     border: none;
     background: transparent;
     font-size: 13px;
-    font-family: $font;
     color: $text1;
     font-weight: 500;
     outline: none;
@@ -382,7 +379,6 @@ $radius:  14px;
   color: $accent;
   font-size: 12px;
   font-weight: 600;
-  font-family: $font;
   cursor: pointer;
   transition: background 150ms ease, color 150ms ease;
 
@@ -405,7 +401,6 @@ $radius:  14px;
   color: $text2;
   font-size: 12px;
   font-weight: 600;
-  font-family: $font;
   cursor: pointer;
   transition: background 150ms ease, color 150ms ease;
 
@@ -428,7 +423,6 @@ $radius:  14px;
   color: $red;
   font-size: 12px;
   font-weight: 600;
-  font-family: $font;
   cursor: pointer;
   transition: background 150ms, color 150ms;
 
@@ -443,7 +437,7 @@ $radius:  14px;
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.5);
-  z-index: 100;
+  z-index: 900;
   backdrop-filter: blur(2px);
 }
 
@@ -452,9 +446,11 @@ $radius:  14px;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  z-index: 101;
+  z-index: 901;
   width: min(520px, 96vw);
   max-height: 88vh;
+  max-height: calc(100dvh - 24px);
+  > * { flex-shrink: 0; }
   overflow-y: auto;
   background: $surface;
   border-radius: 18px;
@@ -514,7 +510,6 @@ $radius:  14px;
     border-radius: 10px;
     padding: 0 12px;
     font-size: 14px;
-    font-family: $font;
     color: $text1;
     outline: none;
     transition: border-color 150ms;
@@ -650,7 +645,6 @@ $radius:  14px;
   border-radius: 10px;
   padding: 0 12px;
   font-size: 13px;
-  font-family: $font;
   color: $text1;
   background: $surface;
   outline: none;
@@ -718,7 +712,6 @@ $radius:  14px;
   border-radius: 10px;
   font-size: 14px;
   font-weight: 700;
-  font-family: $font;
   cursor: pointer;
   transition: opacity 150ms, transform 150ms;
   border: none;
@@ -760,7 +753,6 @@ $radius:  14px;
     color: $text2;
     font-size: 13px;
     font-weight: 600;
-    font-family: $font;
     cursor: pointer;
     transition: all 150ms ease;
 
@@ -857,7 +849,7 @@ $radius:  14px;
 
   .btn-apply { grid-column: 1 / -1; width: 100%; justify-content: center; }
 
-  .bill-grid { grid-template-columns: 1fr; }
+  .bill-grid { grid-template-columns: minmax(0, 1fr); }
 
   .bc-top { flex-direction: column; align-items: flex-start; }
 
@@ -877,7 +869,6 @@ $radius:  14px;
   border-radius: 10px;
   padding: 0 12px;
   font-size: 13px;
-  font-family: $font;
   color: $text1;
   background: $surface;
   outline: none;
@@ -984,7 +975,6 @@ $radius:  14px;
   color: $text2;
   font-size: 12px;
   font-weight: 600;
-  font-family: $font;
   cursor: pointer;
 
   &:hover { border-color: $text3; color: $text1; }
@@ -1005,7 +995,6 @@ $radius:  14px;
   border-radius: 10px;
   padding: 0 10px;
   font-size: 14px;
-  font-family: $font;
   color: $text1;
   background: $surface;
   outline: none;
@@ -1026,7 +1015,6 @@ $radius:  14px;
     color: $text2;
     font-size: 12px;
     font-weight: 700;
-    font-family: $font;
     cursor: pointer;
 
     &.active { border-color: #6366f1; background: #eef2ff; color: #4338ca; }
@@ -1049,7 +1037,6 @@ $radius:  14px;
     border: 1.5px solid $border;
     border-radius: 8px;
     padding: 0 8px;
-    font-family: $font;
   }
 
   &--ok  { color: $green; font-weight: 700; }
@@ -1105,5 +1092,19 @@ $radius:  14px;
 
 @media (max-width: 640px) {
   .em-row2 { grid-template-columns: 1fr; }
-  .filter-select, .filter-search { width: 100%; }
+  .filter-select, .filter-search { width: 100%; min-width: 0; }
+  .date-wrap__field { min-width: 0; flex: 1; }
+  .status-tabs button { flex: auto; padding: 0 6px; font-size: 12px; }
+  .sum-pill { overflow-wrap: anywhere; }
+  .edit-modal { padding: 14px; gap: 12px; }
+  .em-item { display: grid; grid-template-columns: 1fr auto; }
+  .em-item__info { grid-column: 1 / -1; }
+  .em-item__name { white-space: normal; overflow-wrap: anywhere; }
+  .em-qty-btn, .em-remove-btn { width: 34px; height: 34px; }
+  .em-pay button, .em-btn { padding-inline: 6px; min-height: 40px; }
+}
+@media (max-width: 420px) {
+  .filter-select { grid-column: 1 / -1; }
+  .date-wrap__icon { display: none; }
+  .date-wrap { padding-inline: 6px; }
 }

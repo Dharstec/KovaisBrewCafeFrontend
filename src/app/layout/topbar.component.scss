@@ -2,7 +2,7 @@
    TOPBAR  — Enterprise Level
    ═══════════════════════════════════════════════════════ */
 
-$h: 62px;
+$h: var(--topbar-height);
 $bg: #0f172a;
 $bg2: #1e293b;
 $accent: #f97316;
@@ -11,16 +11,14 @@ $text: #f1f5f9;
 $muted: #94a3b8;
 $border: rgba(255,255,255,.06);
 
+:host { display: block; position: sticky; top: 0; z-index: 500; }
 .topbar {
   display: flex;
   align-items: center;
   height: $h;
   background: $bg;
   border-bottom: 1px solid $border;
-  box-shadow: 0 1px 20px rgba(0,0,0,.4);
-  position: sticky;
-  top: 0;
-  z-index: 500;
+  box-shadow: 0 2px 6px rgba(15,23,42,.1);
   font-family: 'Inter', system-ui, sans-serif;
   padding: 0 20px;
   gap: 8px;
@@ -49,12 +47,15 @@ $border: rgba(255,255,255,.06);
 }
 
 .brand-text {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   line-height: 1.2;
 }
 
 .brand-name {
+  text-overflow: ellipsis;
+  overflow: hidden;
   font-size: 15px;
   font-weight: 700;
   color: $text;
@@ -352,12 +353,16 @@ $border: rgba(255,255,255,.06);
 }
 
 .user-info {
+  max-width: 110px;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   line-height: 1.2;
 }
 
 .user-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 13px;
   font-weight: 600;
   color: $text;
@@ -750,29 +755,47 @@ $border: rgba(255,255,255,.06);
 /* ═══════════════════════════════════════════════════════
    RESPONSIVE
    ═══════════════════════════════════════════════════════ */
-/* Laptops: words only in the menu, so everything fits on one line. */
-@media (max-width: 1279px) {
-  .nav-desktop a svg,
-  .hr-trigger > svg:first-child { display: none; }
-  .nav-desktop a, .hr-trigger { padding: 6px 9px; }
-  .shop-name { display: none; }
+.profile-dropdown, .shop-menu, .hr-dropdown {
+  max-height: calc(100dvh - #{$h} - 16px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
 }
-@media (max-width: 1100px) {
-  .brand-sub { display: none; }
+.drawer-user { overflow-wrap: anywhere; }
+@media (max-width: 1460px) {
   .user-info, .profile-chevron { display: none; }
   .profile-trigger { padding: 4px; }
+  .topbar { padding: 0 14px; }
+  .nav-desktop a, .hr-trigger { padding: 8px; }
+}
+@media (max-width: 1299px) {
+  .nav-desktop a svg,
+  .hr-trigger > svg:first-child { display: none; }
+}
+@media (min-width: 1001px) and (max-width: 1120px), (max-width: 520px) {
+  .shop-name { display: none; }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1000px) {
   .nav-desktop      { display: none; }
   .hr-dropdown-wrap { display: none; } /* hidden on mobile — these links are in the drawer */
   .menu-btn         { display: flex; align-items: center; justify-content: center; }
   .nav-mobile       { display: flex; }
   .nav-overlay      { display: block; }
-  .user-info, .profile-chevron { display: none; }
+  .brand { min-width: 0; flex-shrink: 1; }
 }
 
 @media (max-width: 600px) {
-  .topbar { padding: 0 14px; }
+  .topbar { padding: 0 10px; }
+  .brand { gap: 7px; margin: 0; }
+  .topbar, .topbar-right { gap: 6px; }
   .brand-sub { display: none; }
+  .shop-menu, .profile-dropdown {
+    position: fixed; top: calc(#{$h} + 4px); right: 8px; width: min(300px, calc(100vw - 16px));
+  }
+}
+@media (max-width: 370px) {
+  .shop-trigger { padding: 0 7px; height: 36px; }
+  .shop-trigger .chevron { display: none; }
+  .brand-mark { width: 30px; height: 30px; }
+  .brand-name { font-size: 13px; }
 }

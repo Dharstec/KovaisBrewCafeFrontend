@@ -52,9 +52,9 @@ export class SettingsPage implements OnInit {
 
   /* ══════════════ printer (this device) ══════════════ */
   readonly methods: { key: PrintMethod; title: string; text: string }[] = [
-    { key: 'bridge',  title: 'Print Bridge (Windows / Mac PC)', text: 'Best quality: printer font, auto-cut, cash drawer, no dialog. Free, runs on this PC.' },
+    { key: 'bridge',  title: 'Print Bridge (Windows / Mac)', text: 'Use printer fonts and adjustable tear space over USB or LAN. Optional café logo on compatible printers.' },
     { key: 'rawbt',   title: 'RawBT (Android tablet / phone)',  text: 'Free RawBT app sends the receipt to a Bluetooth, USB or Wi-Fi printer.' },
-    { key: 'browser', title: 'Browser print dialog',            text: 'Works everywhere with any printer driver. Add --kiosk-printing to skip the dialog.' },
+    { key: 'browser', title: 'Browser print dialog',            text: 'Print the café logo and rupee symbol using the installed driver.' },
     { key: 'none',    title: 'Do not print on this device',     text: 'For the owner’s phone or a back-office laptop.' },
   ];
   readonly columnOptions = [
@@ -147,6 +147,10 @@ export class SettingsPage implements OnInit {
 
   savePrinter() {
     const next = this.composed();
+    if (next.method === 'bridge' && next.target.type === 'system' && !next.target.name) {
+      this.toast.warn('Choose a USB printer', 'Use Find printers or enter its name.');
+      return;
+    }
     if (next.method === 'bridge' && next.target.type === 'network' && !next.target.host) {
       this.toast.warn('Enter the printer’s IP address', 'e.g. 192.168.1.50 (printed on the printer’s self-test page).');
       return;
@@ -167,7 +171,9 @@ export class SettingsPage implements OnInit {
     this.testing = true;
     try {
       await this.receiptPrint.printTest(this.composed());
-      this.toast.success('Test sent to the printer', 'Check the paper: full width, sharp text and the cut.');
+      if (this.s.method !== 'browser') {
+        this.toast.success('Test sent to the printer', 'Check text clarity and the space below the last line.');
+      }
     } catch (e) {
       this.toast.error('Test print failed', apiErrorMessage(e, 'The printer did not answer.'));
     } finally {

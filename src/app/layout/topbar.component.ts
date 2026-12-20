@@ -46,7 +46,11 @@ export class TopbarComponent implements OnInit {
     if (!target.closest('.shop-switcher-wrap')) this.shopMenuOpen = false;
   }
 
-  toggleShopMenu() { this.shopMenuOpen = !this.shopMenuOpen; }
+  togglePanel(panel: 'shopMenuOpen' | 'profileOpen' | 'menuOpen' | 'moreOpen') {
+    const opening = !this[panel];
+    this.closeAll();
+    this[panel] = opening;
+  }
 
   switchShop(shopId: number) {
     if (shopId === this.currentShopId) { this.shopMenuOpen = false; return; }
@@ -61,10 +65,7 @@ export class TopbarComponent implements OnInit {
     return this.shops.find(s => s.id === this.currentShopId)?.name || `Shop ${this.currentShopId}`;
   }
 
-  toggleMenu()       { this.menuOpen       = !this.menuOpen; }
-  toggleMore()       { this.moreOpen       = !this.moreOpen; }
   toggleMoreMobile() { this.moreMobileOpen = !this.moreMobileOpen; }
-  toggleProfile()    { this.profileOpen    = !this.profileOpen; }
 
   ngOnInit() {
     if (this.isAdmin) {
@@ -76,7 +77,6 @@ export class TopbarComponent implements OnInit {
   }
 
   openSettings(tab: 'printer' | 'account') {
-    this.profileOpen = false;
     this.closeAll();
     this.router.navigate(['/settings'], { queryParams: { tab } });
   }
@@ -86,7 +86,10 @@ export class TopbarComponent implements OnInit {
     this.router.navigate(['/login']);
   }
 
+  @HostListener('document:keydown.escape')
   closeAll() {
+    this.shopMenuOpen   = false;
+    this.profileOpen    = false;
     this.menuOpen       = false;
     this.moreOpen       = false;
     this.moreMobileOpen = false;

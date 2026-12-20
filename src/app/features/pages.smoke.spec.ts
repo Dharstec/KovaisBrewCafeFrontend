@@ -320,6 +320,27 @@ describe('Pages render with realistic data', () => {
     expect(c.editSplitOk).toBeTrue();
   });
 
+  it('keeps the menu open for repeat taps, counts quantities and opens the cart for custom prices', async () => {
+    const { f, c } = await render(BillingPage);
+    const tile = f.nativeElement.querySelector('.prod-card') as HTMLButtonElement;
+    tile.click();
+    tile.click();
+    f.detectChanges();
+    expect(c.showCart).toBeFalse();
+    expect(c.cart.length).toBe(1);
+    expect(c.itemCount).toBe(2);
+    expect(tile.querySelector('.qty-badge')?.textContent).toBe('2');
+    expect(f.nativeElement.querySelector('.mob-total').textContent).toContain('60.00');
+    c.addProduct({ ...c.products[0], id: 4, name: 'Custom', is_manual_price: true, price: 0 });
+    f.detectChanges();
+    expect(c.showCart).toBeTrue();
+    expect(c.itemCount).toBe(3);
+    expect(f.nativeElement.querySelector('#line-price-4')).toBeTruthy();
+    c.clearBill();
+    expect(c.itemCount).toBe(0);
+    expect(c.showCart).toBeFalse();
+  });
+
   it('billing takes cash with change, and a retry after a dropped connection reuses the sale id', async () => {
     const { f, c } = await render(BillingPage);
     const coffee = c.products.find(p => p.id === 1)!;

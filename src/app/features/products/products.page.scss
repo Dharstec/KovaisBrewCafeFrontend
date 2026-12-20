@@ -153,6 +153,11 @@
 
 @media (max-width: 640px) {
   .item-cell { min-width: 0; }
+  .item-cell > div { min-width: 0; }
+  .item-flags .ui-badge { white-space: normal; }
+  .ui-toolbar .ui-field { flex: 1 1 135px; }
+  .ui-toolbar .grow { flex-basis: 100%; min-width: 0; }
+  .ui-tabs button { flex: auto; padding-inline: 8px; }
   .row-actions .btn + .btn { margin-left: 0; }
   .row-off { background: #fafafa; }
   .addon-add { flex-wrap: wrap; }

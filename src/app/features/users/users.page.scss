@@ -212,6 +212,9 @@
 }
 
 .up-modal {
+  overflow-wrap: anywhere;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   width: 100%;
   max-width: 520px;
   background: #fff;
@@ -238,6 +241,9 @@
   .up-tab { flex: 1; text-align: center; }
 
   .up-card { padding: 16px; }
+  .up-modal { padding: 16px; }
+  .up-link-row { flex-wrap: wrap; }
+  .up-table td { overflow-wrap: anywhere; }
 
   .up-table th, .up-table td { padding: 8px 10px; }
 

@@ -57,7 +57,7 @@ code {
 
 .sub-head { margin: 16px 0 6px; }
 
-.paper-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.paper-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
 
 .seg {
   display: inline-flex;
@@ -87,6 +87,7 @@ code {
 .list-btn { justify-content: flex-end; }
 
 .checks {
+  input { flex-shrink: 0; }
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -149,8 +150,8 @@ code {
   &__total {
     margin: 6px 0;
     padding: 3px 4px;
-    background: #000;
-    color: #fff;
+    border-block: 2px solid #000;
+    font-size: 14px;
     font-weight: 800;
   }
 }
@@ -159,6 +160,21 @@ code {
 .account > p { margin-bottom: 0; }
 
 @media (max-width: 760px) {
-  .receipt-grid { grid-template-columns: 1fr; }
+  .receipt-grid { grid-template-columns: minmax(0, 1fr); }
   .preview-wrap { position: static; align-items: center; }
+  .paper { max-width: 100%; overflow-wrap: anywhere; }
+  .seg button { height: auto; min-height: 38px; padding: 4px 8px; white-space: normal; }
+  .sticky-actions {
+    flex-wrap: wrap;
+    padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+    background: var(--color-bg);
+    .btn { flex: 1; padding: 0 8px; }
+    .grow { display: none; }
+  }
+}
+@media (max-width: 420px) {
+  .sticky-actions .btn { font-size: 13px; }
+  .sticky-actions .btn-ghost { flex: 0 0 auto; }
+  .reset-extra { display: none; }
+  .ui-tabs button { flex: auto; padding: 0 6px; font-size: 12px; }
 }

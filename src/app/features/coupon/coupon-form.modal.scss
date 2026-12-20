@@ -5,6 +5,7 @@ $text2:   #475569;
 
 .overlay {
   position: fixed;
+  z-index: 900;
   inset: 0;
   background: rgba(0,0,0,.45);
   display: flex;
@@ -20,6 +21,7 @@ $text2:   #475569;
   width: 420px;
   max-width: 100%;
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
   box-sizing: border-box;
   border-radius: 16px;
@@ -52,6 +54,7 @@ $text2:   #475569;
   gap: 10px;
 
   > div { flex: 1; min-width: 0; }
+  @media (max-width: 410px) { flex-direction: column; gap: 0; }
 }
 
 .lbl {

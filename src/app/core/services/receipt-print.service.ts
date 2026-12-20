@@ -99,14 +99,14 @@ export class ReceiptPrintService {
         paymentMode: 'CASH', cashTendered: 200,
         items: [
           { name: 'Filter Coffee', qty: 2, price: 30 },
-          { name: 'A very long item name that ends with dots', qty: 1, price: 120 },
+          { name: 'Grilled Paneer Sandwich', qty: 1, price: 120 },
         ],
         grandTotal: 180,
       });
       await this.viaBrowser({ kind: 'receipt', view, shop, paper: s.paper }, s);
       return;
     }
-    await this.sendBytes(this.printer.buildTestBytes(this.escPos(s, shop, s.openDrawer)), s, 1);
+    await this.sendBytes(this.printer.buildTestBytes(this.escPos(s, shop, false)), s, 1);
   }
 
   /* ── Print Bridge ─────────────────────────────────────────── */
@@ -135,13 +135,13 @@ export class ReceiptPrintService {
   }
 
   private escPos(s: PrinterSettings, shop: ReceiptShop, openDrawer: boolean) {
-    return { shop, columns: s.columns, autoCut: s.autoCut, openDrawer };
+    return { shop, columns: s.columns, autoCut: s.autoCut, tearFeed: s.tearFeed, printLogo: s.method === 'bridge' && s.printLogo, openDrawer };
   }
 
   private async viaBrowser(job: Parameters<PrintHostService['render']>[0], s: PrinterSettings): Promise<void> {
     this.host.render(job);
     try {
-      await this.printer.printPage(s.paper);
+      await this.printer.printPage(s.paper, s.useRollLength);
     } finally {
       this.host.render(null);
     }

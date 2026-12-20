@@ -53,7 +53,7 @@
   --page-padding-sm: 16px;
 
   /* Topbar */
-  --topbar-height: 60px;
+  --topbar-height: 62px;
 }
 
 /* ── Reset & Base ── */
@@ -89,6 +89,7 @@ button {
 }
 
 input, select, textarea {
+  min-width: 0;
   font-family: inherit;
   font-size: 14px;
 }
@@ -292,7 +293,11 @@ img {
 }
 
 .toast-icon { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
-.toast-body { flex: 1; }
+.toast-body { flex: 1; overflow-wrap: anywhere; }
+app-root:has(app-billing-page, app-settings-page) .toast-container {
+  top: calc(var(--topbar-height) + 8px);
+  bottom: auto;
+}
 .toast-title { font-weight: 700; font-size: 13px; margin-bottom: 2px; }
 .toast-msg   { font-size: 13px; opacity: .85; }
 
@@ -437,11 +442,12 @@ textarea.ui-input { height: auto; padding: 10px 12px; resize: vertical; line-hei
 
 .ui-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
 .ui-stat {
+  overflow-wrap: anywhere;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -518,6 +524,8 @@ textarea.ui-input { height: auto; padding: 10px 12px; resize: vertical; line-hei
   transform: translate(-50%, -50%);
   width: min(560px, calc(100vw - 24px));
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 24px);
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   background: #fff;
@@ -548,7 +556,9 @@ textarea.ui-input { height: auto; padding: 10px 12px; resize: vertical; line-hei
 }
 .ui-modal__close:hover { background: #e2e8f0; color: var(--text-primary); }
 .ui-modal__body { padding: 16px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.ui-modal__body > * { flex-shrink: 0; }
 .ui-modal__foot {
+  flex-wrap: wrap;
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -557,7 +567,7 @@ textarea.ui-input { height: auto; padding: 10px 12px; resize: vertical; line-hei
 }
 .ui-form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
   gap: 12px 14px;
 }
 .ui-form-grid .span-2 { grid-column: 1 / -1; }
@@ -565,10 +575,25 @@ textarea.ui-input { height: auto; padding: 10px 12px; resize: vertical; line-hei
 @keyframes uiFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes uiPop  { from { opacity: 0; transform: translate(-50%, -46%) scale(.98); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 
-@media (max-width: 640px) {
+@media screen and (max-width: 640px) {
+  :root { --topbar-height: 54px; --page-padding: clamp(10px, 3.5vw, 16px); }
   .ui-page { padding-top: 16px; }
+  .ui-page-head { gap: 10px; margin-bottom: 14px; }
   .ui-page-head h1 { font-size: 20px; }
-  .ui-stat__value { font-size: 19px; }
+  .ui-card, .ui-toolbar { padding: 12px; }
+  .ui-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ui-stat { padding: 10px; }
+  .ui-stat__value { font-size: clamp(16px, 4.5vw, 19px); }
+  .ui-tabs button, .btn, .ui-input { min-height: 40px; }
+  .ui-input { padding-inline: 8px; }
+  .ui-modal__body, .ui-modal__head, .ui-modal__foot { padding: 12px; }
+  .ui-modal__close { width: 36px; height: 36px; }
+  .toast-container { right: 10px; width: calc(100vw - 20px); }
+}
+@media screen and (max-height: 480px) {
+  :root { --topbar-height: 48px; }
+  .ui-modal { overflow: auto; }
+  .ui-modal > * { flex-shrink: 0; }
 }
 
 /* ── Tables that become one card per row on phones ──
@@ -576,7 +601,7 @@ textarea.ui-input { height: auto; padding: 10px 12px; resize: vertical; line-hei
    .cell-main (the row's name) and .cell-end (amount or badge) share the first line,
    a cell with data-label="…" shows as a "label … value" line,
    .cell-foot and .cell-actions share the last line, .cell-wide-only is hidden. */
-@media (max-width: 640px) {
+@media screen and (max-width: 640px) {
   table.ui-stack { min-width: 0 !important; }
   table.ui-stack > thead { display: none; }
   table.ui-stack, table.ui-stack > tbody { display: block; width: 100%; }
@@ -590,6 +615,8 @@ textarea.ui-input { height: auto; padding: 10px 12px; resize: vertical; line-hei
   }
   table.ui-stack > tbody > tr:last-child { border-bottom: 0 !important; }
   table.ui-stack > tbody > tr > td {
+    overflow-wrap: anywhere;
+    max-width: 100%;
     display: block;
     flex: 1 1 100%;
     min-width: 0;
@@ -633,11 +660,4 @@ textarea.ui-input { height: auto; padding: 10px 12px; resize: vertical; line-hei
 
   body { background: #fff !important; font-size: 12px; }
 
-}
-
-/* ── Responsive Helpers ── */
-@media (max-width: 640px) {
-  :root {
-    --page-padding: var(--page-padding-sm);
-  }
 }

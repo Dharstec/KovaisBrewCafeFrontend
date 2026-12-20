@@ -80,6 +80,9 @@ export class BillingPage implements OnInit, OnDestroy {
   isSaving       = false;
   isCompleting   = false;
   showCart       = false;
+  editStock      = false;
+  itemCount      = 0;
+  private readonly quantities = new Map<number, number>();
   private msgTimer: any = null;
 
   /* ── after a sale ── */
@@ -108,6 +111,7 @@ export class BillingPage implements OnInit, OnDestroy {
   shortcutBuffer    = '';
   private shortcutTimer: any = null;
   @ViewChild('searchInput') searchInputEl!: ElementRef<HTMLInputElement>;
+  @ViewChild('payment') paymentEl!: ElementRef<HTMLElement>;
 
   /* ════════════════════════════════
      COMPUTED
@@ -178,6 +182,7 @@ export class BillingPage implements OnInit, OnDestroy {
 
     this.customerName = this.store.getCustomerName();
     this.orderType    = this.store.getOrderType();
+    this.showCart     = !!this.store.getBillId();
 
     this.refreshProducts();
     this.loadCategories();
@@ -215,6 +220,14 @@ export class BillingPage implements OnInit, OnDestroy {
   }
 
   private onCartChanged() {
+    this.quantities.clear();
+    this.itemCount = 0;
+    for (const line of this.cart) {
+      this.itemCount += line.qty;
+      if (!line.is_addon && line.productId != null) {
+        this.quantities.set(line.productId, this.cartQty(line.productId) + line.qty);
+      }
+    }
     if (this.splitPayment) this.rebalanceSplit();
     if (this.couponApplied) this.scheduleCouponCheck();
     if (!this.cart.length) this.cashTendered = null;
@@ -229,7 +242,7 @@ export class BillingPage implements OnInit, OnDestroy {
       list = list.filter(p => p.category === this.selectedCategory);
     }
     if (this.searchText.trim()) {
-      const q = this.searchText.toLowerCase();
+      const q = this.searchText.trim().toLowerCase();
       list = list.filter(p => p.name.toLowerCase().includes(q) || (p.shortcut_key || '').toLowerCase() === q);
     }
     return list;
@@ -244,6 +257,7 @@ export class BillingPage implements OnInit, OnDestroy {
     }
     const existing = this.cart.find(item => item.productId === product.id && !item.is_addon);
     if (product.is_manual_price && existing) {
+      this.afterAdd(product);
       this.showError(`${product.name} is already in the cart — change its price there`);
       return;
     }
@@ -252,12 +266,15 @@ export class BillingPage implements OnInit, OnDestroy {
       this.openAddonModal(product);
     } else {
       this.store.add(product);
-      this.afterAdd();
+      this.afterAdd(product);
     }
   }
 
-  private afterAdd() {
-    if (typeof window !== 'undefined' && window.innerWidth <= 900) this.showCart = true;
+  private afterAdd(product: BillingProduct) {
+    // Keep the catalogue open for consecutive taps. A custom item needs a price now.
+    if (!product.is_manual_price) return;
+    this.showCart = true;
+    requestAnimationFrame(() => document.getElementById(`line-price-${product.id}`)?.focus());
   }
 
   /** Sold out today / back on sale (any user at the till). */
@@ -288,7 +305,7 @@ export class BillingPage implements OnInit, OnDestroy {
           // No add-ons → add directly without modal
           this.addonModal = null;
           this.store.add(product);
-          this.afterAdd();
+          this.afterAdd(product);
         } else {
           this.addonModal.addons  = addons;
           this.addonModal.loading = false;
@@ -298,7 +315,7 @@ export class BillingPage implements OnInit, OnDestroy {
         // On error, add directly
         this.addonModal = null;
         this.store.add(product);
-        this.afterAdd();
+        this.afterAdd(product);
       }
     });
   }
@@ -323,7 +340,7 @@ export class BillingPage implements OnInit, OnDestroy {
         this.store.addAddonItem({ name: a.name, price: Number(a.price) });
       }
     }
-    this.afterAdd();
+    this.afterAdd(product);
   }
 
   skipAddons() {
@@ -331,7 +348,7 @@ export class BillingPage implements OnInit, OnDestroy {
     const product = this.addonModal.product;
     this.addonModal = null;
     this.store.add(product);
-    this.afterAdd();
+    this.afterAdd(product);
   }
 
   closeAddonModal() { this.addonModal = null; }
@@ -424,6 +441,11 @@ export class BillingPage implements OnInit, OnDestroy {
     this.setSplitPayment(false);
     this.paymentMethod = mode;
     if (mode !== 'CASH') this.cashTendered = null;
+    else this.showPaymentFields();
+  }
+
+  private showPaymentFields() {
+    requestAnimationFrame(() => this.paymentEl?.nativeElement.scrollIntoView({ block: 'nearest' }));
   }
 
   setSplitPayment(on: boolean) {
@@ -431,7 +453,10 @@ export class BillingPage implements OnInit, OnDestroy {
     this.splitCash = 0;
     this.splitCard = 0;
     this.splitUpi  = on ? this.finalTotal : 0;
-    if (on) this.paymentMethod = '';
+    if (on) {
+      this.paymentMethod = '';
+      this.showPaymentFields();
+    }
     this.cashTendered = null;
   }
 
@@ -617,6 +642,8 @@ export class BillingPage implements OnInit, OnDestroy {
      HELPERS
   ════════════════════════════════ */
   clearBill() {
+    this.showCart = false;
+    this.editStock = false;
     this.store.clear();
     this.customerName  = '';
     this.orderType     = 'DINE_IN';
@@ -638,7 +665,7 @@ export class BillingPage implements OnInit, OnDestroy {
   trackByProduct(_: number, p: BillingProduct) { return p.id; }
 
   cartQty(productId: number): number {
-    return this.cart.filter(i => i.productId === productId && !i.is_addon).reduce((s, i) => s + i.qty, 0);
+    return this.quantities.get(productId) ?? 0;
   }
 
   /* ════════════════════════════════
@@ -716,7 +743,8 @@ export class BillingPage implements OnInit, OnDestroy {
     if ((e.key === '/' || e.key === 'F2') && !inInput) {
       e.preventDefault();
       this.clearShortcutBuffer();
-      this.searchInputEl?.nativeElement.focus();
+      this.showCart = false;
+      requestAnimationFrame(() => this.searchInputEl?.nativeElement.focus());
       return;
     }
 
@@ -755,11 +783,12 @@ export class BillingPage implements OnInit, OnDestroy {
     // When not inside an input field:
     if (!inInput) {
       // Tab — cycle to next category
-      if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) {
+      if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.shiftKey && tag === 'body') {
         e.preventDefault();
         const idx  = this.categories.findIndex(c => c.name === this.selectedCategory);
         const next = (idx + 1) % this.categories.length;
         this.selectedCategory = this.categories[next]?.name ?? 'All';
+        requestAnimationFrame(() => document.querySelector('.cat-btn.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
         return;
       }
 

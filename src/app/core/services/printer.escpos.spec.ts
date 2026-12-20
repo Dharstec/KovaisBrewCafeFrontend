@@ -75,10 +75,44 @@ describe('PrinterService ESC/POS receipts', () => {
   });
 
   it('never prints a line wider than the paper', () => {
-    for (const columns of [32, 42, 48]) {
+    for (const columns of [24, 32, 42, 48, 64]) {
       const bytes = service.buildReceiptBytes(service.toReceiptView(bill()), { shop: DEFAULT_RECEIPT_SHOP, columns });
       for (const l of paper(bytes)) expect(l.width).withContext(`${columns} columns: "${l.text}"`).toBeLessThanOrEqual(columns);
     }
+  });
+
+  it('wraps long names and prints the quantity and amount just once', () => {
+    const view = service.toReceiptView(bill());
+    const receipt = text(service.buildReceiptBytes(view, { shop: DEFAULT_RECEIPT_SHOP }));
+    expect(receipt).toMatch(/A very long item\s+1\s+120\.00\nname that will not fit on one\nline of paper/);
+    expect(receipt.match(/120\.00/g)?.length).toBe(1);
+  });
+
+  it('starts with the shop and feeds only the requested tear space after the footer', () => {
+    const shop = { ...DEFAULT_RECEIPT_SHOP, name: 'Cafe' };
+    const view = service.toReceiptView(bill());
+    for (const tearFeed of [0, undefined, 1, 5, 20]) {
+      const bytes = service.buildReceiptBytes(view, { shop, tearFeed });
+      expect(paper(bytes)[0].text).toBe('Cafe');
+      if (tearFeed === 0) expect(has(bytes, [0x1b, 0x64])).toBeFalse();
+      else expect(Array.from(bytes.slice(-3))).toEqual([0x1b, 0x64, Math.min(5, tearFeed ?? 2)]);
+    }
+    const cut = service.buildReceiptBytes(view, { shop, autoCut: true, tearFeed: 5 });
+    expect(has(cut, [0x1b, 0x64])).toBeFalse();
+  });
+
+  it('prints the optional cup as a compact one-bit image before the shop name without feeding a blank line', () => {
+    const shop = { ...DEFAULT_RECEIPT_SHOP, name: 'Cafe' };
+    const view = service.toReceiptView(bill());
+    const plain = service.buildReceiptBytes(view, { shop });
+    const bytes = service.buildReceiptBytes(view, { shop, printLogo: true });
+    const start = bytes.indexOf(0x1d);
+    expect(Array.from(bytes.slice(start, start + 8))).toEqual([0x1d, 0x76, 0x30, 0, 6, 0, 60, 0]);
+    expect(bytes.slice(0, start)).not.toContain(0x0a);
+    const end = start + 8 + 6 * 60;
+    expect(bytes.slice(start + 8, end).some(b => b !== 0)).toBeTrue();
+    expect(bytes.slice(end)).toEqual(plain.slice(start));
+    expect(service.buildTestBytes({ shop, printLogo: true }).slice(start, end)).toEqual(bytes.slice(start, end));
   });
 
   it('marks reprints DUPLICATE and voided bills VOID', () => {

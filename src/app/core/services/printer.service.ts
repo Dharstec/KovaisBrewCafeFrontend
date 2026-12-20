@@ -1,19 +1,19 @@
 import { Injectable } from '@angular/core';
 import { formatDate } from '@angular/common';
+import { receiptLogoBytes } from './receipt-logo';
 
 /**
  * PrinterService — one receipt, three ways to print it
  *
  *  • Browser (any computer or tablet with a printer driver): the print host
  *    renders toReceiptView() as HTML and printPage() opens the print dialog
- *    with a page exactly as long as the receipt.
+ *    with a driver roll form or a page as long as the receipt.
  *  • Print Bridge (a small free program on the till PC): buildReceiptBytes()
  *    turns the same view into ESC/POS commands that go to the printer raw —
  *    crisp printer fonts, automatic cut, cash drawer, no dialog.
  *  • Android + RawBT app: the same ESC/POS bytes handed to RawBT.
  *
- * All three use the same numbers, the same one-line item names (long names
- * end in "..."), and dates as dd/mm/yy.
+ * All three use the same numbers, item names and dates as dd/mm/yy.
  */
 
 /** What prints at the top and bottom of every receipt. Empty fields are hidden. */
@@ -105,6 +105,8 @@ export interface EscPosOptions {
   shop       : ReceiptShop;
   columns?   : number;       // characters per line; 32 for 58 mm, 48 for 80 mm
   autoCut?   : boolean;      // printer has a cutter: feed to it and cut
+  tearFeed?  : number;
+  printLogo? : boolean;
   openDrawer?: boolean;      // kick the cash drawer before printing
 }
 
@@ -205,12 +207,14 @@ export class PrinterService {
   private printing = false;
 
   /**
-   * Request exactly the receipt's length instead of a fixed-height sheet.
+   * On a fixed driver form Chromium can centre a shorter CSS page vertically.
+   * Use the driver's own size for continuous rolls. For exact-size output
+   * (e.g. PDF) request the measured length.
    * Measurement uses the same content width and styles as printing.
    * The temporary page size is removed after printing or cancelling, so
    * other pages (reports) keep their normal paper settings.
    */
-  async printPage(paperMm: PaperWidth = 58): Promise<void> {
+  async printPage(paperMm: PaperWidth = 58, useRollLength = false): Promise<void> {
     if (this.printing) return;
     const area = document.getElementById('printArea');
     if (!area) throw new Error('Receipt is not ready to print.');
@@ -230,12 +234,13 @@ export class PrinterService {
 
       // CSS pixels are 1/96 inch. Round up and allow 0.5 mm for pagination rounding.
       const heightMm = Math.ceil(heightPx * 25.4 / 96 * 10) / 10 + 0.5;
+      const pageSize = useRollLength ? 'auto' : `${paperMm}mm ${heightMm.toFixed(1)}mm`;
       style.textContent = `
-        @page { size: ${paperMm}mm ${heightMm.toFixed(1)}mm; margin: 0; }
+        @page { size: ${pageSize}; margin: 0; }
         @media print {
-          html, body, app-root {
+          html, body, app-root, app-print-host {
             display: block !important;
-            width: ${paperMm}mm !important;
+            width: auto !important;
             height: auto !important;
             min-height: 0 !important;
             margin: 0 !important;
@@ -324,8 +329,9 @@ export class PrinterService {
     return { W, bytes, ascii, fit, money, push, line, separator, lr, center };
   }
 
-  private header(w: ReturnType<PrinterService['writer']>, shop: ReceiptShop) {
+  private header(w: ReturnType<PrinterService['writer']>, { shop, printLogo }: EscPosOptions) {
     w.push(...this.cmd.alignCenter);
+    if (printLogo) w.push(...receiptLogoBytes());
     w.push(...this.cmd.textTall);
     w.center(shop.name);
     w.push(...this.cmd.textNormal);
@@ -335,11 +341,12 @@ export class PrinterService {
     if (shop.fssai)   w.center('FSSAI Lic. No: ' + shop.fssai);
   }
 
-  private finish(w: ReturnType<PrinterService['writer']>, autoCut: boolean) {
-    if (autoCut) {
+  private finish(w: ReturnType<PrinterService['writer']>, opts: EscPosOptions) {
+    if (opts.autoCut) {
       w.push(...this.cmd.cutFeedPartial);   // feeds past the cutter first, so nothing is cut through
     } else {
-      w.push(...this.cmd.feedLines(3));     // clears the tear bar
+      const lines = Math.min(5, Math.max(0, Math.round(opts.tearFeed ?? 2)));
+      if (lines) w.push(...this.cmd.feedLines(lines));
     }
   }
 
@@ -355,7 +362,7 @@ export class PrinterService {
     push(...this.cmd.doubleStrikeOn);   // print each dot twice = darker output
 
     // ── Header ──
-    this.header(w, opts.shop);
+    this.header(w, opts);
 
     if (r.voided) {
       push(...this.cmd.boldOn);
@@ -393,7 +400,25 @@ export class PrinterService {
     push(...this.cmd.boldOn);
     lr('ITEM', cols('QTY', 'RATE', 'AMOUNT'));
     push(...this.cmd.boldOff);
-    for (const l of r.lines) lr(l.name, cols(String(l.qty), money(l.price), money(l.amount)));
+    for (const l of r.lines) {
+      const numbers = cols(String(l.qty), money(l.price), money(l.amount));
+      // Reserve the numeric columns once. Continuations can use the whole roll.
+      let name = w.ascii(l.name).trim();
+      let width = W - numbers.length - 1;
+      if (width < 1) {
+        line(numbers.trimStart());
+        width = W;
+      }
+      do {
+        const space = name.length > width ? name.lastIndexOf(' ', width) : -1;
+        const end = space > 0 ? space : width;
+        const part = name.slice(0, end);
+        if (width < W) lr(part, numbers);
+        else if (part) line(part);
+        name = name.slice(end).trimStart();
+        width = W;
+      } while (name);
+    }
     separator('-');
 
     // ── Totals ──
@@ -420,7 +445,7 @@ export class PrinterService {
     if (opts.shop.social) center('Follow us ' + opts.shop.social);
     if (r.voided) center('*** VOID ***');
 
-    this.finish(w, !!opts.autoCut);
+    this.finish(w, opts);
     return new Uint8Array(w.bytes);
   }
 
@@ -431,7 +456,7 @@ export class PrinterService {
 
     push(...this.cmd.init);
     push(...this.cmd.doubleStrikeOn);
-    this.header(w, opts.shop);
+    this.header(w, opts);
     separator('=');
     push(...this.cmd.textTall);
     center(doc.title);
@@ -456,7 +481,7 @@ export class PrinterService {
     push(...this.cmd.alignCenter);
     for (const f of doc.footer || []) center(f);
 
-    this.finish(w, !!opts.autoCut);
+    this.finish(w, opts);
     return new Uint8Array(w.bytes);
   }
 
@@ -467,7 +492,7 @@ export class PrinterService {
     push(...this.cmd.init);
     if (opts.openDrawer) push(...this.cmd.drawerKick);
     push(...this.cmd.doubleStrikeOn);
-    this.header(w, opts.shop);
+    this.header(w, opts);
     separator('=');
     center('TEST PRINT OK');
     push(...this.cmd.alignLeft);
@@ -480,7 +505,7 @@ export class PrinterService {
     push(...this.cmd.textTall);
     center('Printer working!');
     push(...this.cmd.textNormal);
-    this.finish(w, !!opts.autoCut);
+    this.finish(w, opts);
     return new Uint8Array(w.bytes);
   }
 

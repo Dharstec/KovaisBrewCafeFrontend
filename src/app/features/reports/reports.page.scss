@@ -30,7 +30,7 @@
 
 .two-col {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 8px;
 }
@@ -102,8 +102,16 @@ th.wide { width: 45%; }
   p  { font-size: 11px; margin: 0; }
 }
 
-@media (max-width: 800px) {
-  .two-col { grid-template-columns: 1fr; }
+@media screen and (max-width: 800px) {
+  .two-col { grid-template-columns: minmax(0, 1fr); }
+}
+@media screen and (max-width: 640px) {
+  .chip { height: 38px; flex: auto; }
+  .ui-toolbar .ui-field { flex: 1 1 125px; }
+  .ui-toolbar .btn { flex: auto; }
+  .ui-actions .btn { padding: 0 12px; }
+  .pager { flex-wrap: wrap; gap: 8px; }
+  .ui-table td, .ui-table th { padding: 9px 8px; }
 }
 
 /* A4 paper: plain black on white, every row, nothing interactive. */

@@ -88,6 +88,17 @@ describe('PrinterService browser receipt printing', () => {
     expect(document.getElementById('receipt-page')).toBeNull();
   });
 
+  it('uses the driver form without margins on a continuous roll and restores page settings', async () => {
+    print.and.callFake(() => {
+      const css = document.getElementById('receipt-page')?.textContent;
+      expect(css).toContain('@page { size: auto; margin: 0; }');
+      window.dispatchEvent(new Event('afterprint'));
+    });
+    await service.printPage(58, true);
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(document.getElementById('receipt-page')).toBeNull();
+  });
+
   it('keeps one print job active when print is requested again', async () => {
     print.and.stub();
     const pending = service.printPage();

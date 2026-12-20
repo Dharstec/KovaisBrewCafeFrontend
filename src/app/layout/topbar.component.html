@@ -2,7 +2,11 @@
 
   <!-- ── Brand ── -->
   <div class="brand">
-    <div class="brand-mark">☕</div>
+    <div class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 5V2m5 3V2M4 8h16v3H4zM6 11l1.5 11h9L18 11m-8 3 .5 5m3-5-.5 5"/>
+      </svg>
+    </div>
     <div class="brand-text">
       <span class="brand-name">Kovai's Brew Café</span>
       <span class="brand-sub">{{ isAdmin ? 'Admin Portal' : 'POS System' }}</span>
@@ -44,7 +48,7 @@
 
   <!-- ── More dropdown (sibling to nav, NOT inside it) ── -->
   <div class="hr-dropdown-wrap">
-    <button class="hr-trigger" [class.active]="moreOpen" (click)="toggleMore(); $event.stopPropagation()">
+    <button class="hr-trigger" [class.active]="moreOpen" [attr.aria-expanded]="moreOpen" (click)="togglePanel('moreOpen')">
       <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
       More
       <svg class="chevron" [class.rotated]="moreOpen" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
@@ -74,7 +78,7 @@
 
     <!-- Shop switcher (admins with more than one shop) -->
     <div *ngIf="isAdmin && shops.length > 1" class="shop-switcher-wrap" (click)="$event.stopPropagation()">
-      <button type="button" class="shop-trigger" [class.active]="shopMenuOpen" (click)="toggleShopMenu()"
+      <button type="button" class="shop-trigger" [class.active]="shopMenuOpen" (click)="togglePanel('shopMenuOpen')"
               [title]="'Shop: ' + currentShopName + ' (click to switch)'" aria-haspopup="true" [attr.aria-expanded]="shopMenuOpen">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v1.5a3 3 0 01-6 0 3 3 0 01-6 0 3 3 0 01-6 0z"/><path d="M5 13v7h14v-7"/></svg>
         <span class="shop-name">{{ currentShopName }}</span>
@@ -91,7 +95,7 @@
 
     <!-- Profile dropdown -->
     <div class="profile-wrap" (click)="$event.stopPropagation()">
-      <button class="profile-trigger" [class.active]="profileOpen" (click)="toggleProfile()">
+      <button class="profile-trigger" aria-label="Account menu" [attr.aria-expanded]="profileOpen" [class.active]="profileOpen" (click)="togglePanel('profileOpen')">
         <div class="user-avatar">{{ userInitial }}</div>
         <div class="user-info">
           <span class="user-name">{{ userName }}</span>
@@ -128,7 +132,7 @@
     </div>
 
     <!-- Mobile hamburger -->
-    <button class="menu-btn" (click)="toggleMenu()" [attr.aria-label]="menuOpen ? 'Close menu' : 'Open menu'">
+    <button class="menu-btn" (click)="togglePanel('menuOpen')" [attr.aria-expanded]="menuOpen" [attr.aria-label]="menuOpen ? 'Close menu' : 'Open menu'">
       <span class="hamburger" [class.open]="menuOpen">
         <span></span><span></span><span></span>
       </span>

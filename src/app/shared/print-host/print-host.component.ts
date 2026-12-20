@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { CUP_PATHS } from '../../core/services/receipt-logo';
 import { PrintHostService, PrintHostView, PrintJob } from './print-host.service';
 
 /**
@@ -21,6 +22,7 @@ export class PrintHostComponent implements OnInit, OnDestroy, PrintHostView {
   private cdr = inject(ChangeDetectorRef);
 
   job: PrintJob | null = null;
+  readonly cupPaths = CUP_PATHS;
 
   ngOnInit(): void { this.service.attach(this); }
   ngOnDestroy(): void { this.service.detach(this); }
