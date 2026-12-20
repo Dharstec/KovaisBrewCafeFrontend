@@ -1,7 +1,7 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AuthApi } from '../../core/api/auth.api';
 import { apiErrorMessage } from '../../core/api/api-error';
 
@@ -9,7 +9,7 @@ import { apiErrorMessage } from '../../core/api/api-error';
 @Component({
   standalone: true,
   selector: 'app-login',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './login.page.html',
   styleUrls: ['./login.page.scss']
 })
@@ -23,9 +23,17 @@ export class LoginPage implements OnInit {
   showPassword = false;
   loading      = false;
   error        = '';
+  notice       = '';
   emailFocus   = false;
   passFocus    = false;
   year         = new Date().getFullYear();
+
+  constructor() {
+    // Back from "Reset password": say so and fill in the username.
+    const state = this.router.getCurrentNavigation()?.extras.state as { login?: string; notice?: string } | undefined;
+    if (state?.notice) this.notice = state.notice;
+    if (state?.login)  this.form.login = state.login;
+  }
 
   ngOnInit() {
     if (this.authApi.isLoggedIn()) {
@@ -42,6 +50,7 @@ export class LoginPage implements OnInit {
     }
 
     this.error   = '';
+    this.notice  = '';
     this.loading = true;
 
     this.authApi.login({ login, password: this.form.password }).subscribe({

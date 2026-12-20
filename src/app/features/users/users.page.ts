@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, HostListener, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthApi } from '../../core/api/auth.api';
@@ -36,6 +36,14 @@ export class UsersPage implements OnInit {
   editForm = { user_name: '', role_id: null as number | null, shop_id: null as number | null, password: '' };
   editLoading     = false;
   editError       = '';
+
+  /* ── Reset link, shared with the user (e.g. on WhatsApp) ── */
+  resetFor: any   = null;   // the user the dialog is about
+  resetLink       = '';
+  resetExpires    = '';
+  resetLoading    = false;
+  resetError      = '';
+  canShare        = typeof navigator !== 'undefined' && typeof (navigator as any).share === 'function';
 
   /* ── Roles ── */
   roles: any[]    = [];
@@ -164,6 +172,54 @@ export class UsersPage implements OnInit {
       },
       error: err => this.toast.error(err.error?.message || 'Delete failed')
     });
+  }
+
+  /* ══ RESET LINK ═════════════════════════════════════════ */
+  makeResetLink(u: any) {
+    this.resetFor     = u;
+    this.resetLink    = '';
+    this.resetError   = '';
+    this.resetLoading = true;
+    this.usersApi.createResetLink(u.id).subscribe({
+      next: res => {
+        this.resetLoading = false;
+        this.resetLink    = `${window.location.origin}/reset-password?token=${encodeURIComponent(res.data.token)}`;
+        this.resetExpires = new Date(res.data.expires_at).toLocaleString('en-IN', {
+          day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+        });
+      },
+      error: err => {
+        this.resetLoading = false;
+        this.resetError   = err.error?.message || 'Could not make a reset link';
+      }
+    });
+  }
+
+  @HostListener('document:keydown.escape')
+  closeReset() {
+    this.resetFor  = null;
+    this.resetLink = '';
+  }
+
+  get resetMessage(): string {
+    return `Kovai's Brew Café: open this link to set a new password for ${this.resetFor?.user_name}. `
+      + `It works once, until ${this.resetExpires}.\n${this.resetLink}`;
+  }
+
+  async copyResetLink(input?: HTMLInputElement) {
+    try {
+      await navigator.clipboard.writeText(this.resetLink);
+      this.toast.success('Link copied', `Send it to ${this.resetFor?.user_name} only`);
+    } catch {
+      input?.select();
+      this.toast.warn('Copy did not work', 'The link is selected: press Ctrl+C');
+    }
+  }
+
+  async shareResetLink() {
+    try {
+      await (navigator as any).share({ title: 'Reset password', text: this.resetMessage });
+    } catch { /* closed the share sheet */ }
   }
 
   /* ══ ROLES ══════════════════════════════════════════════ */

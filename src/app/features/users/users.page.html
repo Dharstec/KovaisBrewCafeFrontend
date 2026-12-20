@@ -121,6 +121,10 @@
                 <button (click)="startEdit(u)" class="up-btn up-btn--edit">
                   Edit
                 </button>
+                <button (click)="makeResetLink(u)" class="up-btn up-btn--edit"
+                        title="Make a one-time link to set a new password">
+                  Reset link
+                </button>
                 <button *ngIf="u.id !== currentUserId" (click)="deleteUser(u)" class="up-btn up-btn--delete">
                   Delete
                 </button>
@@ -168,6 +172,33 @@
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <!-- Reset link dialog -->
+    <div *ngIf="resetFor" class="up-modal-backdrop" (click)="closeReset()">
+      <div class="up-modal" role="dialog" aria-modal="true" aria-labelledby="reset-title" (click)="$event.stopPropagation()">
+        <h2 id="reset-title" class="up-card-title">Reset link for {{ resetFor.user_name }}</h2>
+
+        <div *ngIf="resetLoading" class="up-loading">Making the link…</div>
+        <div *ngIf="resetError" class="up-error">{{ resetError }}</div>
+
+        <ng-container *ngIf="resetLink">
+          <p class="up-modal-text">
+            Send this link to <strong>{{ resetFor.user_name }}</strong> only: whoever opens it can set their password.
+            It works once, until <strong>{{ resetExpires }}</strong>. Older links for this user stop working.
+          </p>
+          <div class="up-link-row">
+            <input #linkInput class="up-input up-link-input" [value]="resetLink" readonly
+                   (focus)="linkInput.select()" aria-label="Reset link"/>
+            <button (click)="copyResetLink(linkInput)" class="up-btn up-btn--primary">Copy</button>
+          </div>
+        </ng-container>
+
+        <div class="up-form-actions">
+          <button *ngIf="resetLink && canShare" (click)="shareResetLink()" class="up-btn up-btn--ghost">Share…</button>
+          <button (click)="closeReset()" class="up-btn up-btn--success">{{ resetLink ? 'Done' : 'Close' }}</button>
+        </div>
+      </div>
     </div>
 
   </ng-container>

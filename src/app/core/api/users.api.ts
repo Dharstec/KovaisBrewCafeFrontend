@@ -28,6 +28,13 @@ export class UsersApi {
     return this.http.delete<any>(`${this.base}/users/${id}`);
   }
 
+  /** A one-time link the user opens to set a new password (valid 24 hours).
+   *  Makes their earlier links stop working. */
+  createResetLink(id: number) {
+    return this.http.post<{ status: string; data: { token: string; expires_at: string; user_name: string } }>(
+      `${this.base}/users/${id}/reset-link`, {});
+  }
+
   getRoles() {
     return this.http.get<any>(`${this.base}/roles`);
   }

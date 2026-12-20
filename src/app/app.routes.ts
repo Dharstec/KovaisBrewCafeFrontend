@@ -11,6 +11,20 @@ export const routes: Routes = [
         .then(m => m.LoginPage)
   },
 
+  /* 🔑 PASSWORD RESET — no sign-in needed */
+  {
+    path: 'forgot-password',
+    loadComponent: () =>
+      import('./features/auth/forgot-password.page')
+        .then(m => m.ForgotPasswordPage)
+  },
+  {
+    path: 'reset-password',
+    loadComponent: () =>
+      import('./features/auth/reset-password.page')
+        .then(m => m.ResetPasswordPage)
+  },
+
   {
     path: 'dashboard',
     canActivate: [authGuard],

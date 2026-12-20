@@ -44,6 +44,27 @@ export class AuthApi {
     );
   }
 
+  /* ---------- PASSWORD RESET (no sign-in needed) ---------- */
+
+  /** E-mails a one-time reset link to the account's address. The answer
+   *  is the same whether or not the account exists. */
+  forgotPassword(login: string) {
+    return this.http.post<{ status: string; message: string }>(
+      `${environment.apiUrl}/password/forgot`, { login });
+  }
+
+  /** Who a reset link is for; a 410 with a RESET_LINK_* code if it cannot be used. */
+  checkResetLink(token: string) {
+    return this.http.post<{ status: string; data: { user_name: string; expires_at: string } }>(
+      `${environment.apiUrl}/password/reset/check`, { token });
+  }
+
+  /** Sets the new password with the link. Signs that user out everywhere. */
+  resetPassword(token: string, password: string) {
+    return this.http.post<{ status: string; message: string; data: { user_name: string } }>(
+      `${environment.apiUrl}/password/reset`, { token, password });
+  }
+
   getShops() {
     return this.http.get<any>(`${environment.apiUrl}/shops`);
   }
