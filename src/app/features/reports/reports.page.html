@@ -1,190 +1,373 @@
-<div class="rpt no-print">
+<div class="ui-page rpt-page">
 
   <!-- ══ HEADER ══ -->
-  <div class="rpt-header">
-    <div class="rpt-header__left">
-      <h1 class="rpt-header__title">Sales Report</h1>
-      <p class="rpt-header__sub">Filter by date range &middot; Customise columns &middot; Export or Print</p>
+  <div class="ui-page-head no-print">
+    <div>
+      <h1>Reports</h1>
+      <p>Sales, menu mix, busy hours, staff, voids and the audit trail. Every tab exports to CSV.</p>
     </div>
-
-    <div class="rpt-actions">
-      <button class="btn-outline-action" (click)="showColSelector = !showColSelector">
-        &#9881; Columns
-      </button>
-      <button class="btn-outline-action" (click)="exportCSV()">
-        &#8595; CSV
-      </button>
-      <button class="btn-primary-action" (click)="printReport()">
-        &#128424; Print
-      </button>
+    <div class="ui-actions">
+      <button class="btn btn-outline" *ngIf="tab === 'bills'" (click)="showColSelector = !showColSelector">⚙ Columns</button>
+      <button class="btn btn-outline" (click)="exportCsv()" [disabled]="loading || exporting">{{ exporting ? 'Exporting…' : '↓ CSV' }}</button>
+      <button class="btn btn-primary" (click)="print()" [disabled]="loading">🖨 Print</button>
     </div>
   </div>
 
-  <!-- ══ COLUMN SELECTOR ══ -->
-  <div class="col-panel no-print" *ngIf="showColSelector">
-    <div class="col-panel__head">
-      <strong class="col-panel__label">Choose Columns</strong>
-      <label class="col-panel__select-all">
-        <input type="checkbox" [checked]="allSelected"
-               (change)="toggleAll($any($event.target).checked)" />
-        Select All
-      </label>
-    </div>
-    <div class="col-grid">
-      <label class="col-item" *ngFor="let col of columns">
-        <input type="checkbox" [(ngModel)]="col.visible" />
-        {{ col.label }}
-      </label>
-    </div>
+  <!-- ══ PRINT HEADER (paper only) ══ -->
+  <div class="print-only rpt-print-head">
+    <h2>{{ shopName || "Kovai's Brew Café" }} — {{ tabLabel }}</h2>
+    <p>{{ rangeLabel }} · printed {{ todayStr }}</p>
   </div>
 
-  <!-- ══ FILTER BAR ══ -->
-  <div class="rpt-filter no-print">
-    <div class="date-wrap">
-      <svg class="date-wrap__icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-        <line x1="16" y1="2" x2="16" y2="6"/>
-        <line x1="8" y1="2" x2="8" y2="6"/>
-        <line x1="3" y1="10" x2="21" y2="10"/>
-      </svg>
-      <div class="date-wrap__field">
-        <label class="date-wrap__label">Start Date</label>
-        <input class="date-wrap__input" type="date" [(ngModel)]="startDate" />
+  <!-- ══ DATE RANGE ══ -->
+  <div class="ui-toolbar no-print">
+    <div class="presets">
+      <button *ngFor="let p of presets" class="chip" [class.chip--on]="preset === p.key" (click)="applyPreset(p.key)">{{ p.label }}</button>
+    </div>
+    <div class="ui-field">
+      <label class="ui-label" for="r-start">From</label>
+      <input id="r-start" class="ui-input" type="date" [(ngModel)]="start" [max]="todayStr" (change)="onDateChange()" />
+    </div>
+    <div class="ui-field">
+      <label class="ui-label" for="r-end">To</label>
+      <input id="r-end" class="ui-input" type="date" [(ngModel)]="end" [max]="todayStr" (change)="onDateChange()" />
+    </div>
+    <button class="btn btn-primary" (click)="applyDates()" [disabled]="loading">{{ loading ? 'Loading…' : 'Apply' }}</button>
+  </div>
+
+  <div class="ui-tabs no-print">
+    <button *ngFor="let t of tabs" [class.active]="tab === t.key" (click)="setTab(t.key)">{{ t.label }}</button>
+  </div>
+
+  <div class="ui-error no-print" *ngIf="error">{{ error }} <button class="btn btn-ghost btn-sm" (click)="load(true)">Retry</button></div>
+
+  <!-- ════════════════ SALES ════════════════ -->
+  <ng-container *ngIf="tab === 'sales' && sales as s">
+    <div class="ui-grid">
+      <div class="ui-stat ui-stat--brand">
+        <div class="ui-stat__label">Net sales</div>
+        <div class="ui-stat__value">₹{{ s.summary.net | number:'1.0-2' }}</div>
+        <div class="ui-stat__sub">{{ s.summary.bills }} bills · avg ₹{{ s.summary.avg_bill | number:'1.0-0' }}</div>
+      </div>
+      <div class="ui-stat">
+        <div class="ui-stat__label">Gross (before discount)</div>
+        <div class="ui-stat__value">₹{{ s.summary.gross | number:'1.0-2' }}</div>
+        <div class="ui-stat__sub">{{ s.summary.items_sold }} items sold</div>
+      </div>
+      <div class="ui-stat">
+        <div class="ui-stat__label">Discounts</div>
+        <div class="ui-stat__value">₹{{ s.summary.discounts | number:'1.0-2' }}</div>
+        <div class="ui-stat__sub">{{ s.summary.coupon_bills }} coupon bills</div>
+      </div>
+      <div class="ui-stat">
+        <div class="ui-stat__label">Cash</div>
+        <div class="ui-stat__value">₹{{ s.summary.cash | number:'1.0-2' }}</div>
+      </div>
+      <div class="ui-stat">
+        <div class="ui-stat__label">UPI</div>
+        <div class="ui-stat__value">₹{{ s.summary.upi | number:'1.0-2' }}</div>
+      </div>
+      <div class="ui-stat">
+        <div class="ui-stat__label">Card</div>
+        <div class="ui-stat__value">₹{{ s.summary.card | number:'1.0-2' }}</div>
+      </div>
+      <div class="ui-stat" [class.ui-stat--bad]="s.summary.void_count > 0">
+        <div class="ui-stat__label">Voids</div>
+        <div class="ui-stat__value">{{ s.summary.void_count }}</div>
+        <div class="ui-stat__sub">₹{{ s.summary.void_amount | number:'1.0-2' }} · {{ s.summary.cancelled_count }} cancelled</div>
+      </div>
+      <div class="ui-stat">
+        <div class="ui-stat__label">Expenses</div>
+        <div class="ui-stat__value">₹{{ s.summary.expenses | number:'1.0-2' }}</div>
+        <div class="ui-stat__sub">from Daily Spend</div>
+      </div>
+      <div class="ui-stat" [class.ui-stat--good]="s.summary.net_after_expenses >= 0" [class.ui-stat--bad]="s.summary.net_after_expenses < 0">
+        <div class="ui-stat__label">After expenses</div>
+        <div class="ui-stat__value">₹{{ s.summary.net_after_expenses | number:'1.0-2' }}</div>
       </div>
     </div>
 
-    <div class="date-wrap">
-      <svg class="date-wrap__icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-        <line x1="16" y1="2" x2="16" y2="6"/>
-        <line x1="8" y1="2" x2="8" y2="6"/>
-        <line x1="3" y1="10" x2="21" y2="10"/>
-      </svg>
-      <div class="date-wrap__field">
-        <label class="date-wrap__label">End Date</label>
-        <input class="date-wrap__input" type="date" [(ngModel)]="endDate" />
+    <div class="two-col">
+      <div class="ui-table-wrap">
+        <table class="ui-table">
+          <thead><tr><th>Paid by</th><th class="num">Bills</th><th class="num">Amount</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let m of s.by_payment"><td>{{ m.payment_mode }}</td><td class="num">{{ m.bills }}</td><td class="num">₹{{ m.amount | number:'1.2-2' }}</td></tr>
+          </tbody>
+        </table>
+        <div class="ui-empty" *ngIf="!s.by_payment.length">No bills</div>
+        <p class="ui-hint pad">Split bills are listed once under SPLIT here; the Cash / UPI / Card tiles above count each part.</p>
+      </div>
+      <div class="ui-table-wrap">
+        <table class="ui-table">
+          <thead><tr><th>Order type</th><th class="num">Bills</th><th class="num">Amount</th></tr></thead>
+          <tbody>
+            <tr *ngFor="let o of s.by_order_type"><td>{{ orderLabel(o.order_type) }}</td><td class="num">{{ o.bills }}</td><td class="num">₹{{ o.amount | number:'1.2-2' }}</td></tr>
+          </tbody>
+        </table>
+        <div class="ui-empty" *ngIf="!s.by_order_type.length">No bills</div>
       </div>
     </div>
 
-    <button class="btn-apply" (click)="applyFilter()" [disabled]="loading">
-      <span *ngIf="loading">Loading...</span>
-      <span *ngIf="!loading">Apply Filter</span>
-    </button>
-  </div>
-
-  <!-- ══ SUMMARY PILLS ══ -->
-  <div class="sum-row no-print" *ngIf="bills.length">
-    <div class="sum-pill sum-pill--cash">
-      <span class="sum-pill__label">Cash</span>
-      <span class="sum-pill__val">&#8377; {{ cashTotal | number:'1.2-2' }}</span>
+    <h3 class="sec-title">Day by day</h3>
+    <div class="ui-table-wrap">
+      <table class="ui-table">
+        <thead>
+          <tr><th>Date</th><th class="num">Bills</th><th class="num">Gross</th><th class="num">Discounts</th><th class="num">Net</th><th class="num">Cash</th><th class="num">UPI</th><th class="num">Card</th><th class="no-print"></th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let d of s.daily">
+            <td>{{ d.day | date:'EEE, dd MMM yyyy' }}</td>
+            <td class="num">{{ d.bills }}</td>
+            <td class="num">{{ d.gross | number:'1.2-2' }}</td>
+            <td class="num">{{ d.discounts | number:'1.2-2' }}</td>
+            <td class="num"><b>{{ d.net | number:'1.2-2' }}</b></td>
+            <td class="num">{{ d.cash | number:'1.2-2' }}</td>
+            <td class="num">{{ d.upi | number:'1.2-2' }}</td>
+            <td class="num">{{ d.card | number:'1.2-2' }}</td>
+            <td class="no-print bar-cell"><div class="ui-bar"><span [style.width.%]="d.net / dailyMax * 100"></span></div></td>
+          </tr>
+        </tbody>
+        <tfoot *ngIf="s.daily.length > 1">
+          <tr *ngIf="dailyTotals as t">
+            <td>Total</td><td class="num">{{ t.bills }}</td><td class="num">{{ t.gross | number:'1.2-2' }}</td><td class="num">{{ t.discounts | number:'1.2-2' }}</td>
+            <td class="num">{{ t.net | number:'1.2-2' }}</td><td class="num">{{ t.cash | number:'1.2-2' }}</td><td class="num">{{ t.upi | number:'1.2-2' }}</td><td class="num">{{ t.card | number:'1.2-2' }}</td><td class="no-print"></td>
+          </tr>
+        </tfoot>
+      </table>
+      <div class="ui-empty" *ngIf="!s.daily.length">No completed bills in this range.</div>
     </div>
-    <div class="sum-pill sum-pill--upi">
-      <span class="sum-pill__label">UPI</span>
-      <span class="sum-pill__val">&#8377; {{ upiTotal | number:'1.2-2' }}</span>
-    </div>
-    <div class="sum-pill sum-pill--total">
-      <span class="sum-pill__label">Grand Total</span>
-      <span class="sum-pill__val">&#8377; {{ grandTotal | number:'1.2-2' }}</span>
-    </div>
-    <div class="sum-pill sum-pill--count">
-      <span class="sum-pill__label">Bills</span>
-      <span class="sum-pill__val">{{ bills.length }}</span>
-    </div>
-  </div>
+  </ng-container>
 
-  <!-- ══ PRINT HEADER (visible only when printing) ══ -->
-  <div class="print-header print-only">
-    <h2>&#9749; Kovai's Brew Café</h2>
-    <p>Sales Report: {{ startDate }} to {{ endDate }}</p>
-    <div class="print-header__summary">
-      Cash: &#8377;{{ cashTotal }} &nbsp;|&nbsp; UPI: &#8377;{{ upiTotal }} &nbsp;|&nbsp; Total: &#8377;{{ grandTotal }} &nbsp;|&nbsp; Bills: {{ bills.length }}
-    </div>
-  </div>
-
-  <!-- ══ TABLE ══ -->
-  <div class="rpt-table-card" *ngIf="bills.length; else emptyState">
-    <table class="rpt-table">
-      <thead>
-        <tr>
-          <th class="col-sno">#</th>
-          <th *ngFor="let col of visibleColumns">{{ col.label }}</th>
-        </tr>
-      </thead>
-
-      <tbody>
-        <tr *ngFor="let bill of bills; let i = index">
-          <td class="col-sno">{{ (page - 1) * limit + i + 1 }}</td>
-          <td *ngFor="let col of visibleColumns"
-              [class]="'col-' + col.key">
-            <ng-container [ngSwitch]="col.key">
-
-              <!-- Payment mode badge -->
-              <span *ngSwitchCase="'payment_mode'"
-                    class="badge"
-                    [class.badge--cash]="bill.payment_mode === 'CASH'"
-                    [class.badge--upi]="bill.payment_mode === 'UPI'">
-                {{ bill.payment_mode || '&#8212;' }}
-              </span>
-
-              <!-- Grand total -->
-              <strong *ngSwitchCase="'grand_total'" class="amount">
-                &#8377; {{ bill.grand_total | number:'1.2-2' }}
-              </strong>
-
-              <!-- Default -->
-              <span *ngSwitchDefault>{{ cellValue(bill, col.key) }}</span>
-
-            </ng-container>
-          </td>
-        </tr>
-      </tbody>
-
-      <!-- TABLE FOOTER TOTALS -->
-      <tfoot *ngIf="bills.length">
-        <tr class="totals-row">
-          <td [attr.colspan]="visibleColumns.length + 1" class="totals-cell">
-            Cash: <strong>&#8377;{{ cashTotal | number:'1.2-2' }}</strong>
-            &nbsp;|&nbsp;
-            UPI: <strong>&#8377;{{ upiTotal | number:'1.2-2' }}</strong>
-            &nbsp;|&nbsp;
-            Grand Total: <strong>&#8377;{{ grandTotal | number:'1.2-2' }}</strong>
-          </td>
-        </tr>
-      </tfoot>
-    </table>
-  </div>
-
-  <!-- ══ PAGINATION ══ -->
-  <div class="pagination no-print" *ngIf="totalPages > 1">
-    <button class="pagination__btn" (click)="prev()" [disabled]="page === 1">&#8249; Prev</button>
-
-    <ng-container *ngFor="let p of pages">
-      <button
-        class="pagination__btn"
-        *ngIf="p === 1 || p === totalPages || (p >= page - 2 && p <= page + 2)"
-        (click)="goTo(p)"
-        [class.pagination__btn--active]="p === page">
-        {{ p }}
-      </button>
-      <span *ngIf="p === page - 3 || p === page + 3" class="pagination__ellipsis">&#8230;</span>
-    </ng-container>
-
-    <button class="pagination__btn" (click)="next()" [disabled]="page === totalPages">Next &#8250;</button>
-  </div>
-
-  <!-- ══ EMPTY STATE ══ -->
-  <ng-template #emptyState>
-    <div class="empty-state" *ngIf="!loading">
-      <div class="empty-state__icon">
-        <svg xmlns="http://www.w3.org/2000/svg" width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="18" y1="20" x2="18" y2="10"/>
-          <line x1="12" y1="20" x2="12" y2="4"/>
-          <line x1="6" y1="20" x2="6" y2="14"/>
-        </svg>
+  <!-- ════════════════ ITEMS ════════════════ -->
+  <ng-container *ngIf="tab === 'items'">
+    <div class="ui-toolbar no-print">
+      <div class="ui-field grow">
+        <label class="ui-label" for="i-search">Find</label>
+        <input id="i-search" class="ui-input" type="search" [(ngModel)]="itemSearch" placeholder="Item or category" />
       </div>
-      <h3 class="empty-state__title">No data found</h3>
-      <p class="empty-state__sub">Select a date range and click Apply Filter</p>
+      <div class="ui-field">
+        <label class="ui-label" for="i-cat">Category</label>
+        <select id="i-cat" class="ui-input" [(ngModel)]="itemCategory" (ngModelChange)="load()">
+          <option [ngValue]="null">All</option>
+          <option *ngFor="let c of categoryList" [ngValue]="c.id">{{ c.name }}</option>
+        </select>
+      </div>
     </div>
-  </ng-template>
+    <div class="ui-table-wrap">
+      <table class="ui-table">
+        <thead><tr><th>#</th><th>Item</th><th>Category</th><th class="num">Qty</th><th class="num">Bills</th><th class="num">Amount</th><th>Share</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let i of filteredItems; let n = index">
+            <td class="muted">{{ n + 1 }}</td>
+            <td><b>{{ i.name }}</b></td>
+            <td class="muted">{{ i.category || '—' }}</td>
+            <td class="num">{{ i.qty }}</td>
+            <td class="num">{{ i.bills }}</td>
+            <td class="num">₹{{ i.amount | number:'1.2-2' }}</td>
+            <td class="share-cell"><div class="ui-bar"><span [style.width.%]="i.share"></span></div><span class="muted">{{ i.share | number:'1.0-1' }}%</span></td>
+          </tr>
+        </tbody>
+        <tfoot *ngIf="filteredItems.length">
+          <tr><td></td><td>Total</td><td></td><td class="num">{{ itemsQty }}</td><td></td><td class="num">₹{{ itemsAmount | number:'1.2-2' }}</td><td></td></tr>
+        </tfoot>
+      </table>
+      <div class="ui-empty" *ngIf="!filteredItems.length">{{ loading ? 'Loading…' : 'No items sold in this range.' }}</div>
+    </div>
+    <p class="ui-hint">Amounts are before bill-level discounts. Add-on lines appear as their own items.</p>
+  </ng-container>
+
+  <!-- ════════════════ CATEGORIES ════════════════ -->
+  <ng-container *ngIf="tab === 'categories'">
+    <div class="ui-table-wrap">
+      <table class="ui-table">
+        <thead><tr><th>Category</th><th class="num">Different items</th><th class="num">Qty</th><th class="num">Bills</th><th class="num">Amount</th><th>Share</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let c of categories">
+            <td><b>{{ c.category || 'Uncategorised' }}</b></td>
+            <td class="num">{{ c.items }}</td>
+            <td class="num">{{ c.qty }}</td>
+            <td class="num">{{ c.bills }}</td>
+            <td class="num">₹{{ c.amount | number:'1.2-2' }}</td>
+            <td class="share-cell"><div class="ui-bar"><span [style.width.%]="c.share"></span></div><span class="muted">{{ c.share | number:'1.0-1' }}%</span></td>
+          </tr>
+        </tbody>
+        <tfoot *ngIf="categories.length"><tr><td>Total</td><td></td><td></td><td></td><td class="num">₹{{ categoriesTotal | number:'1.2-2' }}</td><td></td></tr></tfoot>
+      </table>
+      <div class="ui-empty" *ngIf="!categories.length">{{ loading ? 'Loading…' : 'No sales in this range.' }}</div>
+    </div>
+  </ng-container>
+
+  <!-- ════════════════ HOURLY ════════════════ -->
+  <ng-container *ngIf="tab === 'hourly'">
+    <div class="ui-grid" *ngIf="busiestHour as b">
+      <div class="ui-stat ui-stat--brand">
+        <div class="ui-stat__label">Busiest hour</div>
+        <div class="ui-stat__value">{{ hourLabel(b.hour) }}</div>
+        <div class="ui-stat__sub">₹{{ b.net | number:'1.0-0' }} · {{ b.bills }} bills</div>
+      </div>
+    </div>
+    <div class="ui-table-wrap">
+      <table class="ui-table">
+        <thead><tr><th>Hour</th><th class="num">Bills</th><th class="num">Net sales</th><th class="wide">Sales</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let h of hourlyRows">
+            <td>{{ hourLabel(h.hour) }}</td>
+            <td class="num">{{ h.bills }}</td>
+            <td class="num">₹{{ h.net | number:'1.2-2' }}</td>
+            <td><div class="ui-bar tall"><span [style.width.%]="h.net / hourMax * 100"></span></div></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="ui-empty" *ngIf="!hourlyRows.length">{{ loading ? 'Loading…' : 'No sales in this range.' }}</div>
+    </div>
+    <p class="ui-hint">Use it to plan staff shifts and when to brew ahead. Over a long range, each hour adds up all days.</p>
+  </ng-container>
+
+  <!-- ════════════════ STAFF ════════════════ -->
+  <ng-container *ngIf="tab === 'staff'">
+    <div class="ui-table-wrap">
+      <table class="ui-table">
+        <thead>
+          <tr><th>Staff</th><th class="num">Bills</th><th class="num">Net sales</th><th class="num">Avg bill</th><th class="num">Discounts</th><th class="num">Cash taken</th><th class="num">Voids</th><th class="num">Void ₹</th><th class="num">Cancels</th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let r of staff">
+            <td><b>{{ r.user_name || 'Unknown' }}</b></td>
+            <td class="num">{{ r.bills }}</td>
+            <td class="num">₹{{ r.net | number:'1.2-2' }}</td>
+            <td class="num">₹{{ r.avg_bill | number:'1.0-0' }}</td>
+            <td class="num">₹{{ r.discounts | number:'1.2-2' }}</td>
+            <td class="num">₹{{ r.cash | number:'1.2-2' }}</td>
+            <td class="num" [class.bad]="r.voids > 0">{{ r.voids }}</td>
+            <td class="num" [class.bad]="r.void_amount > 0">₹{{ r.void_amount | number:'1.2-2' }}</td>
+            <td class="num">{{ r.cancels }}</td>
+          </tr>
+        </tbody>
+        <tfoot *ngIf="staff.length > 1">
+          <tr *ngIf="staffTotals as t">
+            <td>Total</td><td class="num">{{ t.bills }}</td><td class="num">₹{{ t.net | number:'1.2-2' }}</td><td></td>
+            <td class="num">₹{{ t.discounts | number:'1.2-2' }}</td><td class="num">₹{{ t.cash | number:'1.2-2' }}</td>
+            <td class="num">{{ t.voids }}</td><td class="num">₹{{ t.void_amount | number:'1.2-2' }}</td><td class="num">{{ t.cancels }}</td>
+          </tr>
+        </tfoot>
+      </table>
+      <div class="ui-empty" *ngIf="!staff.length">{{ loading ? 'Loading…' : 'No bills in this range.' }}</div>
+    </div>
+    <p class="ui-hint">Sales count under whoever completed the bill; voids and cancels under whoever did them.</p>
+  </ng-container>
+
+  <!-- ════════════════ VOIDS ════════════════ -->
+  <ng-container *ngIf="tab === 'voids'">
+    <div class="ui-grid" *ngIf="voids.length">
+      <div class="ui-stat ui-stat--bad">
+        <div class="ui-stat__label">Voided after payment</div>
+        <div class="ui-stat__value">₹{{ voidTotal | number:'1.0-2' }}</div>
+        <div class="ui-stat__sub">{{ voids.length }} bills voided or cancelled</div>
+      </div>
+    </div>
+    <div class="ui-table-wrap">
+      <table class="ui-table">
+        <thead><tr><th>Bill</th><th>Status</th><th>Billed</th><th class="num">Amount</th><th>Billed by</th><th>Done by</th><th>Reason</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let v of voids">
+            <td><b>#{{ v.id }}</b><span class="muted" *ngIf="v.token_no"> · T{{ v.token_no }}</span></td>
+            <td><span class="ui-badge" [class.ui-badge--bad]="v.status === 'VOID'">{{ v.status }}</span></td>
+            <td class="muted">{{ v.created_at | date:'dd MMM, hh:mm a' }}</td>
+            <td class="num">₹{{ v.grand_total | number:'1.2-2' }}<div class="muted small" *ngIf="v.payment_mode">{{ v.payment_mode }}</div></td>
+            <td>{{ v.completed_by_name || v.created_by_name || '—' }}</td>
+            <td>{{ v.cancelled_by_name || '—' }}<div class="muted small" *ngIf="v.cancelled_at">{{ v.cancelled_at | date:'dd MMM, hh:mm a' }}</div></td>
+            <td class="reason">{{ v.cancel_reason || '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="ui-empty" *ngIf="!voids.length">{{ loading ? 'Loading…' : 'No voids or cancellations. 👍' }}</div>
+    </div>
+  </ng-container>
+
+  <!-- ════════════════ AUDIT ════════════════ -->
+  <ng-container *ngIf="tab === 'audit'">
+    <div class="ui-toolbar no-print">
+      <div class="ui-field">
+        <label class="ui-label" for="a-action">Action</label>
+        <select id="a-action" class="ui-input" [(ngModel)]="auditAction" (ngModelChange)="load()">
+          <option value="">All actions</option>
+          <option *ngFor="let a of auditActions" [value]="a">{{ auditLabel[a] }}</option>
+        </select>
+      </div>
+      <div class="ui-field">
+        <label class="ui-label" for="a-bill">Bill #</label>
+        <input id="a-bill" class="ui-input" type="number" min="1" [(ngModel)]="auditBillId" (keydown.enter)="load()" placeholder="Any" />
+      </div>
+      <button class="btn btn-outline" (click)="load()">Filter</button>
+    </div>
+    <div class="ui-table-wrap">
+      <table class="ui-table">
+        <thead><tr><th>When</th><th>Bill</th><th>Action</th><th>By</th><th>Details</th><th>Reason</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let a of audit">
+            <td class="muted nowrap">{{ a.created_at | date:'dd MMM, hh:mm:ss a' }}</td>
+            <td>{{ a.bill_id ? '#' + a.bill_id : '—' }}</td>
+            <td>
+              <span class="ui-badge"
+                    [class.ui-badge--ok]="a.action === 'COMPLETED'"
+                    [class.ui-badge--bad]="a.action === 'VOIDED' || a.action === 'CANCELLED'"
+                    [class.ui-badge--purple]="a.action === 'EDITED'"
+                    [class.ui-badge--warn]="a.action === 'REPRINTED'">{{ auditLabel[a.action] || a.action }}</span>
+            </td>
+            <td>{{ a.user_name || '—' }}</td>
+            <td class="muted">{{ auditSummary(a) }}</td>
+            <td class="reason">{{ a.reason || '' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="ui-empty" *ngIf="!audit.length">{{ loading ? 'Loading…' : 'Nothing recorded for these filters.' }}</div>
+    </div>
+    <p class="ui-hint">Newest first, up to 1,000 entries. Edited bills keep the before and after totals; reprints are what “DUPLICATE” receipts count.</p>
+  </ng-container>
+
+  <!-- ════════════════ BILL REGISTER ════════════════ -->
+  <ng-container *ngIf="tab === 'bills'">
+    <div class="ui-card col-panel no-print" *ngIf="showColSelector">
+      <div class="col-panel__head">
+        <b>Columns</b>
+        <label class="ui-check"><input type="checkbox" [checked]="allSelected" (change)="toggleAll($any($event.target).checked)" /> All</label>
+      </div>
+      <div class="col-grid">
+        <label class="ui-check" *ngFor="let c of columns"><input type="checkbox" [(ngModel)]="c.visible" /> {{ c.label }}</label>
+      </div>
+    </div>
+
+    <div class="ui-grid">
+      <div class="ui-stat ui-stat--brand"><div class="ui-stat__label">Total</div><div class="ui-stat__value">₹{{ billSummary.grand_total | number:'1.0-2' }}</div><div class="ui-stat__sub">{{ billTotal }} bills</div></div>
+      <div class="ui-stat"><div class="ui-stat__label">Cash</div><div class="ui-stat__value">₹{{ billSummary.cash_total | number:'1.0-2' }}</div></div>
+      <div class="ui-stat"><div class="ui-stat__label">UPI</div><div class="ui-stat__value">₹{{ billSummary.upi_total | number:'1.0-2' }}</div></div>
+      <div class="ui-stat"><div class="ui-stat__label">Card</div><div class="ui-stat__value">₹{{ billSummary.card_total | number:'1.0-2' }}</div></div>
+    </div>
+
+    <div class="ui-table-wrap">
+      <table class="ui-table register">
+        <thead>
+          <tr><th *ngFor="let c of visibleColumns" [class.num]="isMoneyColumn(c.key)">{{ c.label }}</th></tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let b of billRows">
+            <td *ngFor="let c of visibleColumns" [class.num]="isMoneyColumn(c.key)" [class.items-col]="c.key === 'items'">
+              <ng-container *ngIf="isMoneyColumn(c.key); else plain">{{ $any(cellRaw(b, c.key)) | number:'1.2-2' }}</ng-container>
+              <ng-template #plain>{{ c.key === 'id' ? '#' + b.id : cellRaw(b, c.key) || '—' }}</ng-template>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="ui-empty" *ngIf="!billRows.length">{{ loading ? 'Loading…' : 'No completed bills in this range.' }}</div>
+    </div>
+
+    <div class="pager no-print" *ngIf="billPages > 1">
+      <button class="btn btn-outline btn-sm" (click)="billPrev()" [disabled]="billPage === 1 || loading">‹ Prev</button>
+      <span>Page {{ billPage }} of {{ billPages }} · {{ billTotal }} bills</span>
+      <button class="btn btn-outline btn-sm" (click)="billNext()" [disabled]="billPage === billPages || loading">Next ›</button>
+    </div>
+    <p class="ui-hint no-print">CSV has every bill in the range (not just this page), with the columns ticked above. Printing prints this page.</p>
+  </ng-container>
 
 </div>

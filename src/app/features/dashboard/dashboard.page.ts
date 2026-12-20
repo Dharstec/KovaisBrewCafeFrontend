@@ -9,8 +9,7 @@ import { DashboardApi } from '../../core/api/dashboard.api';
 import { DashboardSummary } from '../../core/models/dashboard.model';
 import { AuthApi } from '../../core/api/auth.api';
 import { ToastService } from '../../core/services/toast.service';
-import { StockApi } from '../../core/api/stock.api';
-import { StockAlerts } from '../../core/models/stock.model';
+import { localDateStr } from '../../core/utils/date';
 
 const C = [
   '#f97316','#2563eb','#16a34a','#7c3aed','#e11d48',
@@ -40,18 +39,18 @@ export class DashboardPage implements OnInit {
   private auth     = inject(AuthApi);
   private api      = inject(DashboardApi);
   private toast    = inject(ToastService);
-  private stockApi = inject(StockApi);
 
-  isAdmin      = false;
-  selectedDate = new Date().toISOString().split('T')[0];
-  todayStr     = new Date().toISOString().split('T')[0];
+  /** Admins and managers see money; cashiers see what sold and what is waiting. */
+  canSeeSales  = false;
+  selectedDate = localDateStr();
+  todayStr     = localDateStr();
   isToday      = true;
   loadingSummary = false;
   loadingCharts  = false;
 
   /* ── Items Sold date range ── */
-  itemStart = new Date().toISOString().split('T')[0];
-  itemEnd   = new Date().toISOString().split('T')[0];
+  itemStart = localDateStr();
+  itemEnd   = localDateStr();
   get itemRangeLabel() {
     if (this.itemStart === this.itemEnd) return this.itemStart === this.todayStr ? 'Today' : this.itemStart;
     return `${this.itemStart} → ${this.itemEnd}`;
@@ -65,12 +64,9 @@ export class DashboardPage implements OnInit {
   todayItems: { item_name: string; total_count: number }[] = [];
   loadingTodayItems = false;
 
-  /* ── Cashier: stock alerts (expiry + low stock) ── */
-  stockAlerts: StockAlerts | null = null;
-
   /* ── Range Report ── */
-  rangeStart    = new Date().toISOString().split('T')[0];
-  rangeEnd      = new Date().toISOString().split('T')[0];
+  rangeStart    = localDateStr();
+  rangeEnd      = localDateStr();
   rangeData: any = null;
   loadingRange  = false;
 
@@ -114,10 +110,10 @@ export class DashboardPage implements OnInit {
   };
 
   data: DashboardSummary = {
-    today_sales: 0, today_bills: 0, cash_total: 0, upi_total: 0,
-    pending_bills: 0, products: 0, categories: 0, employees: 0,
-    attendance: { present: 0, absent: 0 },
-    stock: { total_items: 0, low_stock: 0, out_of_stock: 0 }
+    today_sales: 0, today_bills: 0, avg_bill: 0,
+    cash_total: 0, upi_total: 0, card_total: 0,
+    discount_total: 0, void_count: 0, void_total: 0, pending_bills: 0,
+    products: 0, products_sold_out: 0, categories: 0
   };
 
   /* ═══ CHART 1 — Hourly Stacked Bar ═══ */
@@ -251,9 +247,9 @@ export class DashboardPage implements OnInit {
 
   /* ── Init ── */
   ngOnInit() {
-    this.isAdmin = this.auth.isAdmin();
+    this.canSeeSales = this.auth.isManagerOrAdmin();
     this.loadAll();
-    if (this.isAdmin) this.loadRange();
+    if (this.canSeeSales) this.loadRange();
   }
 
   onDateChange() { this.isToday = this.selectedDate === this.todayStr; this.loadAll(); }
@@ -271,21 +267,12 @@ export class DashboardPage implements OnInit {
   loadAll() {
     const d = this.selectedDate || undefined;
     this.loadSummary(d);
-    if (this.isAdmin) this.loadCharts(d);
-    if (this.isAdmin) this.loadSpend(d);
-    if (!this.isAdmin) { this.loadTodayItems(d); this.loadStockAlerts(); }
-  }
-
-  private loadStockAlerts() {
-    this.stockApi.getAlerts().subscribe({
-      next: res => { this.stockAlerts = res; },
-      error: () => {}
-    });
-  }
-
-  fmtDate(d: string): string {
-    if (!d) return '—';
-    return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    if (this.canSeeSales) {
+      this.loadCharts(d);
+      this.loadSpend(d);
+    } else {
+      this.loadTodayItems(d);
+    }
   }
 
   private loadTodayItems(date?: string) {
@@ -330,12 +317,11 @@ export class DashboardPage implements OnInit {
       next:  res => { this.buildPaymentChart(res); this.loadingCharts = false; },
       error: ()  => {
         // Fallback: build from summary totals
-        if (this.data.cash_total || this.data.upi_total) {
-          const fallback: any[] = [];
-          if (this.data.cash_total) fallback.push({ payment_mode: 'CASH', total_amount: this.data.cash_total, bill_count: '' });
-          if (this.data.upi_total)  fallback.push({ payment_mode: 'UPI',  total_amount: this.data.upi_total,  bill_count: '' });
-          this.buildPaymentChart(fallback);
-        }
+        const fallback: any[] = [];
+        if (this.data.cash_total) fallback.push({ payment_mode: 'CASH', total_amount: this.data.cash_total, bill_count: '' });
+        if (this.data.upi_total)  fallback.push({ payment_mode: 'UPI',  total_amount: this.data.upi_total,  bill_count: '' });
+        if (this.data.card_total) fallback.push({ payment_mode: 'CARD', total_amount: this.data.card_total, bill_count: '' });
+        if (fallback.length) this.buildPaymentChart(fallback);
         this.loadingCharts = false;
       }
     });
@@ -465,7 +451,7 @@ export class DashboardPage implements OnInit {
 
   buildPaymentChart(data: any[]) {
     if (!data?.length) { this.payChartData = { labels: [], datasets: [] }; return; }
-    const clr: Record<string, string> = { CASH: '#16a34a', UPI: '#7c3aed', CARD: '#2563eb', OTHER: '#f97316' };
+    const clr: Record<string, string> = { CASH: '#16a34a', UPI: '#7c3aed', CARD: '#2563eb', SPLIT: '#f97316' };
     this.payChartData = {
       labels: data.map((d: any) => d.bill_count ? `${d.payment_mode} (${d.bill_count})` : d.payment_mode),
       datasets: [{
@@ -534,10 +520,12 @@ export class DashboardPage implements OnInit {
     });
   }
 
-  get cashPct():       number { const t = (this.data.cash_total || 0) + (this.data.upi_total || 0); return t ? Math.round((this.data.cash_total / t) * 100) : 0; }
-  get upiPct():        number { return 100 - this.cashPct; }
-
-  get attendancePct(): number { const t = (this.data.attendance.present || 0) + (this.data.attendance.absent || 0); return t ? Math.round((this.data.attendance.present / t) * 100) : 0; }
+  /** Money actually taken, by mode. Split bills count in each mode they used. */
+  get payTotal(): number { return (this.data.cash_total || 0) + (this.data.upi_total || 0) + (this.data.card_total || 0); }
+  private pct(v: number): number { const t = this.payTotal; return t ? Math.round(((v || 0) / t) * 100) : 0; }
+  get cashPct(): number { return this.pct(this.data.cash_total); }
+  get upiPct():  number { return this.pct(this.data.upi_total); }
+  get cardPct(): number { return this.pct(this.data.card_total); }
 
   get hasRangeChart() { return (this.rangeChartData.datasets?.[0]?.data?.length || 0) > 0; }
 

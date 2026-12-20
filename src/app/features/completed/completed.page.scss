@@ -217,52 +217,6 @@ $radius:  14px;
   }
 }
 
-// "Name at top edge" switch — see PrinterService.startAtTopEdge
-.paper-switch {
-  position: relative;
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: $text2;
-  cursor: pointer;
-  user-select: none;
-
-  input {
-    position: absolute;
-    opacity: 0;
-    width: 0;
-    height: 0;
-  }
-
-  &__track {
-    position: relative;
-    width: 34px;
-    height: 20px;
-    flex-shrink: 0;
-    border-radius: 999px;
-    background: $border;
-    transition: background 0.2s;
-  }
-
-  &__dot {
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: #fff;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
-    transition: transform 0.2s;
-  }
-}
-.paper-switch input:checked + .paper-switch__track { background: $accent; }
-.paper-switch input:checked + .paper-switch__track .paper-switch__dot { transform: translateX(14px); }
-.paper-switch input:focus-visible + .paper-switch__track { outline: 2px solid $accent; outline-offset: 2px; }
-
 // ═══════════════════════════════════════════
 //  BILL GRID
 // ═══════════════════════════════════════════
@@ -896,209 +850,245 @@ $radius:  14px;
 }
 
 // ═══════════════════════════════════════════
-//  PRINT — RECEIPT (58 mm thermal roll)
-//
-//  A 58 mm roll prints 48 mm wide, so the receipt is 48 mm and centred:
-//  on a 58 mm page it lands exactly on the print head; on a 48 mm page it
-//  fills it. Page margins are zeroed while printing (PrinterService.printPage).
-//  Thermal heads print only black dots, so there's no grey or opacity —
-//  greys come out as faint speckles. Weights are 600+ so text prints solid.
+//  STATUS TABS, FILTERS, BADGES (POS core)
+//  The receipt itself now lives in <app-print-host> (shared/print-host).
 // ═══════════════════════════════════════════
-.print-receipt-wrap {
-  display: none;
+.status-tabs { margin-bottom: 14px; }
+
+.filter-select,
+.filter-search {
+  height: 40px;
+  border: 1.5px solid $border;
+  border-radius: 10px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-family: $font;
+  color: $text1;
+  background: $surface;
+  outline: none;
+
+  &:focus { border-color: $accent; }
 }
 
-@media print {
-  .cmp,
-  .cmp-header,
-  .date-filter,
-  .section-title,
-  .pagination {
-    display: none !important;
+.filter-search { flex: 1; min-width: 200px; }
+
+.sum-pill--card {
+  background: #eff6ff;
+  color: #1e3a8a;
+  border-color: #bfdbfe;
+  .sum-pill__val { color: #2563eb; }
+}
+
+.sum-pill--void {
+  background: #fef2f2;
+  color: #7f1d1d;
+  border-color: #fecaca;
+  .sum-pill__val { color: $red; text-decoration: line-through; }
+}
+
+.bc-token {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #9a3412;
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: 1px;
+}
+
+.pay-badge--card {
+  background: #eff6ff;
+  color: #1e3a8a;
+  border: 1px solid #bfdbfe;
+}
+
+.pay-badge:not(.pay-badge--cash):not(.pay-badge--upi):not(.pay-badge--card) {
+  background: #fefce8;
+  color: #854d0e;
+  border: 1px solid #fde68a;
+}
+
+.status-badge {
+  display: inline-flex;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+
+  &--void      { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+  &--cancelled { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+}
+
+.bill-card--void,
+.bill-card--cancelled {
+  .bc-amount { color: $text3; text-decoration: line-through; }
+  .bc-items  { opacity: 0.7; }
+}
+
+.bill-card--void { border-color: #fecaca; }
+
+.bc-reason {
+  margin: 0 16px 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #7f1d1d;
+  font-size: 12px;
+
+  &__text { margin-top: 2px; font-style: italic; }
+}
+
+.bill-card--cancelled .bc-reason { background: #f1f5f9; color: $text2; }
+
+.bc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 0 16px 10px;
+  font-size: 11px;
+  color: $text3;
+
+  &:empty { display: none; }
+}
+
+.btn-print:disabled { opacity: 0.5; cursor: default; background: transparent; color: $accent; }
+
+.btn-history {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1.5px solid $border;
+  background: $surface;
+  color: $text2;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: $font;
+  cursor: pointer;
+
+  &:hover { border-color: $text3; color: $text1; }
+}
+
+.bc-footer { flex-wrap: wrap; }
+
+// ── Edit modal additions
+.em-row2 {
+  display: grid;
+  grid-template-columns: 1fr 160px;
+  gap: 12px;
+}
+
+.em-field select {
+  height: 40px;
+  border: 1.5px solid $border;
+  border-radius: 10px;
+  padding: 0 10px;
+  font-size: 14px;
+  font-family: $font;
+  color: $text1;
+  background: $surface;
+  outline: none;
+
+  &:focus { border-color: #6366f1; }
+}
+
+.em-pay {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+
+  button {
+    height: 36px;
+    border-radius: 8px;
+    border: 1.5px solid $border;
+    background: $surface;
+    color: $text2;
+    font-size: 12px;
+    font-weight: 700;
+    font-family: $font;
+    cursor: pointer;
+
+    &.active { border-color: #6366f1; background: #eef2ff; color: #4338ca; }
+  }
+}
+
+.em-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: $text2;
+
+  label { display: flex; align-items: center; gap: 4px; font-weight: 600; }
+
+  input {
+    width: 84px;
+    height: 34px;
+    border: 1.5px solid $border;
+    border-radius: 8px;
+    padding: 0 8px;
+    font-family: $font;
   }
 
-  .print-receipt-wrap {
-    display: block !important;
+  &--ok  { color: $green; font-weight: 700; }
+  &--bad { color: $red; font-weight: 700; }
+}
+
+// ── History list
+.audit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 14px;
+  border-left: 2px solid $border;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.audit-item {
+  position: relative;
+  font-size: 13px;
+  color: $text2;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: -20px;
+    top: 4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: $text3;
   }
 
-  .rc {
-    width: 48mm;
-    max-width: 100%;
-    margin: 0 auto;
-    padding: 1mm 0 2mm;
-    /* Bahnschrift ships with Windows 10/11: a clean DIN face that prints crisp */
-    font-family: Bahnschrift, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 1.32;
-    color: #000;
-    background: #fff;
-    font-variant-numeric: tabular-nums;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+  &--completed::before { background: $green; }
+  &--voided::before,
+  &--cancelled::before { background: $red; }
+  &--edited::before { background: #6366f1; }
+  &--printed::before,
+  &--reprinted::before { background: $accent; }
 
-    b { font-weight: 800; }
-  }
-
-  // ── Header: mark, name, contact ──
-  .rc-head {
-    text-align: center;
-    padding-bottom: 1.4mm;
-  }
-  .rc-logo {
-    display: block;
-    width: 8mm;
-    height: 10mm;
-    margin: 0 auto 0.8mm;
-  }
-  .rc-name {
-    font-size: 13.5px;
-    font-weight: 800;
-    letter-spacing: 0.05em;
-    line-height: 1.15;
-    margin-bottom: 0.4mm;
-  }
-  .rc-info {
-    font-size: 9.5px;
-    line-height: 1.3;
-  }
-
-  // ── Bill no / date, payment / time ──
-  .rc-meta {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 2mm;
-    padding: 1.1mm 0;
-    border-top: 1px dashed #000;
-    border-bottom: 1px dashed #000;
-    font-size: 10.5px;
-  }
-  .rc-cut {
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-
-    span { margin-right: 1.2mm; }   // Angular drops the space between label and value
-  }
-  .rc-span { grid-column: 1 / -1; }
-
-  // ── Items: one line each ──
-  .rc-items {
-    width: 100%;
-    table-layout: fixed;
-    border-collapse: collapse;
-    margin-top: 1mm;
-
-    .rc-col-q { width: 5mm; }
-    .rc-col-a { width: 12.5mm; }
-
-    th {
-      font-size: 8.5px;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      text-align: left;
-      padding: 0 0 0.7mm;
-      border-bottom: 1px solid #000;
-    }
-    td {
-      padding: 0.65mm 0;
-      vertical-align: baseline;
-    }
-  }
-  .rc-nm {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    padding-right: 1.2mm !important;
-    /* a narrower face fits ~20 % more of each name on its one line */
-    font-family: Bahnschrift, 'sans-serif-condensed', 'Roboto Condensed', 'Arial Narrow', 'Segoe UI', Roboto, Arial, sans-serif;
-    font-stretch: 87.5%;
-  }
-  .rc-c { text-align: center !important; }
-  .rc-r { text-align: right !important; }
-
-  // ── Sub total, discount ──
-  .rc-sums {
-    margin-top: 0.8mm;
-    padding-top: 1mm;
-    border-top: 1px solid #000;
-
-    > div {
-      display: flex;
-      justify-content: space-between;
-      gap: 2mm;
-    }
-    span {
-      min-width: 0;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    b { white-space: nowrap; }
-  }
-  .rc-pay {
-    border-top: 0;
-    padding-top: 0.4mm;
-  }
-
-  // ── TOTAL: a solid black bar ──
-  .rc-total {
+  &__head {
     display: flex;
     justify-content: space-between;
-    align-items: baseline;
-    margin-top: 1.2mm;
-    padding: 1.1mm 2mm;
-    border-radius: 1mm;
-    background: #000;
-    color: #fff;
-    font-size: 14px;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    gap: 8px;
+    color: $text1;
 
-    span {
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: 0.16em;
-    }
-    b { white-space: nowrap; }
+    span { font-size: 12px; color: $text3; white-space: nowrap; }
   }
 
-  // ── Footer ──
-  .rc-foot {
-    margin-top: 1.8mm;
-    padding-top: 1.3mm;
-    border-top: 1px dashed #000;
-    text-align: center;
-  }
-  .rc-saved {
-    font-size: 10px;
-    font-weight: 700;
-    margin-bottom: 0.4mm;
-  }
-  .rc-thanks {
-    font-size: 11.5px;
-    font-weight: 800;
-  }
+  &__who { font-size: 12px; }
+  &__reason { font-size: 12px; font-style: italic; margin-top: 2px; }
+}
 
-  // ── Tear guide: a short hairline printed last, a few mm past the bill.
-  //    The printer skips blank paper at the end of a job, so without some
-  //    ink there it stops early and the tear cuts the last line. ──
-  .rc-guide {
-    width: 8mm;
-    margin: 0 auto;
-    border-top: 1px solid #000;
-  }
-  .rc-guide--bottom { margin-top: 5mm; }
-  .rc-guide--top { display: none; margin-bottom: 5mm; }
-
-  // ── Upside down: the name is printed last, so it sits at the tear edge ──
-  .rc--flip {
-    transform: rotate(180deg);
-    padding: 0;
-
-    .rc-guide--top { display: block; }
-    .rc-guide--bottom { display: none; }
-  }
+@media (max-width: 640px) {
+  .em-row2 { grid-template-columns: 1fr; }
+  .filter-select, .filter-search { width: 100%; }
 }

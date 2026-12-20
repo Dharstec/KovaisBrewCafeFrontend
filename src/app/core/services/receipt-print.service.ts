@@ -1,0 +1,198 @@
+import { Injectable, inject } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { BillApi } from '../api/bill.api';
+import { Bill } from '../models/bill.model';
+import { PrintHostService } from '../../shared/print-host/print-host.service';
+import { PrinterService, PrintDoc, ReceiptShop, ReceiptSource, ReceiptView } from './printer.service';
+import { PrinterSettings, PrinterSettingsService } from './printer-settings.service';
+import { ShopProfileService } from './shop-profile.service';
+
+export interface BridgePrinter { name: string; driver?: string; port?: string; status?: string; }
+
+/** A bill from the API, in the shape the receipt is built from. */
+export function billToReceiptSource(bill: Bill, duplicate = false): ReceiptSource {
+  return {
+    id          : bill.id,
+    tokenNo     : bill.token_no,
+    orderType   : bill.order_type,
+    createdAt   : bill.created_at,
+    customerName: bill.customer_name,
+    cashier     : bill.completed_by_name || bill.created_by_name,
+    paymentMode : bill.payment_mode,
+    cashAmount  : bill.cash_amount,
+    upiAmount   : bill.upi_amount,
+    cardAmount  : bill.card_amount,
+    cashTendered: bill.cash_tendered,
+    couponCode  : bill.coupon_code,
+    items       : bill.items || [],
+    grandTotal  : bill.grand_total,
+    status      : bill.status,
+    duplicate,
+  };
+}
+
+/**
+ * Prints receipts the way this device is set up to (Settings → Printer):
+ * the browser print dialog, the Print Bridge, or the RawBT app.
+ */
+@Injectable({ providedIn: 'root' })
+export class ReceiptPrintService {
+
+  private printer  = inject(PrinterService);
+  private settings = inject(PrinterSettingsService);
+  private shops    = inject(ShopProfileService);
+  private host     = inject(PrintHostService);
+  private bills    = inject(BillApi);
+
+  /** False when this device is set to never print. */
+  get enabled(): boolean {
+    return this.settings.value.method !== 'none';
+  }
+
+  get autoPrint(): boolean {
+    return this.enabled && this.settings.value.autoPrint;
+  }
+
+  /**
+   * Print a bill's receipt. A bill printed before comes out marked
+   * DUPLICATE. Throws an Error with a message for the cashier on failure.
+   */
+  async printBill(bill: Bill): Promise<{ printed: boolean; duplicate: boolean }> {
+    const s = this.settings.value;
+    if (s.method === 'none') return { printed: false, duplicate: false };
+
+    const shop = await this.shops.receipt();
+    const duplicate = s.markDuplicates && (bill.print_count || 0) > 0;
+    const view = this.printer.toReceiptView(billToReceiptSource(bill, duplicate));
+    await this.sendReceipt(view, shop, s);
+
+    // Count it, so the next print says DUPLICATE. A failure here must not
+    // look like a failed print: the paper is already out.
+    try {
+      const res = await firstValueFrom(this.bills.markPrinted(bill.id));
+      bill.print_count = res.print_count;
+    } catch {
+      bill.print_count = (bill.print_count || 0) + 1;
+    }
+    return { printed: true, duplicate };
+  }
+
+  /** Print a report (the day close) on the receipt printer. */
+  async printDoc(doc: PrintDoc): Promise<void> {
+    const s = this.settings.value;
+    if (s.method === 'none') throw new Error('This device is set not to print. Change it under Settings → Printer.');
+    const shop = await this.shops.receipt();
+    if (s.method === 'browser') {
+      await this.viaBrowser({ kind: 'doc', doc, shop, paper: s.paper }, s);
+      return;
+    }
+    await this.sendBytes(this.printer.buildDocBytes(doc, this.escPos(s, shop, false)), s, 1);
+  }
+
+  /** A test page with the given (possibly unsaved) settings. */
+  async printTest(s: PrinterSettings): Promise<void> {
+    if (s.method === 'none') throw new Error('Choose how this device prints first.');
+    const shop = await this.shops.receipt();
+    if (s.method === 'browser') {
+      const view = this.printer.toReceiptView({
+        id: 'TEST', tokenNo: 7, orderType: 'TAKEAWAY', createdAt: new Date(), cashier: 'Test',
+        paymentMode: 'CASH', cashTendered: 200,
+        items: [
+          { name: 'Filter Coffee', qty: 2, price: 30 },
+          { name: 'A very long item name that ends with dots', qty: 1, price: 120 },
+        ],
+        grandTotal: 180,
+      });
+      await this.viaBrowser({ kind: 'receipt', view, shop, paper: s.paper }, s);
+      return;
+    }
+    await this.sendBytes(this.printer.buildTestBytes(this.escPos(s, shop, s.openDrawer)), s, 1);
+  }
+
+  /* ── Print Bridge ─────────────────────────────────────────── */
+
+  async bridgeHealth(s: PrinterSettings = this.settings.value): Promise<{ version: string; platform: string }> {
+    const body = await this.bridge(s, '/health', { method: 'GET' }, 4000);
+    return { version: String(body.version || ''), platform: String(body.platform || '') };
+  }
+
+  async bridgePrinters(s: PrinterSettings = this.settings.value): Promise<BridgePrinter[]> {
+    const body = await this.bridge(s, '/printers', { method: 'GET' }, 20000);
+    return Array.isArray(body.printers) ? body.printers : [];
+  }
+
+  /* ── internals ────────────────────────────────────────────── */
+
+  private async sendReceipt(view: ReceiptView, shop: ReceiptShop, s: PrinterSettings): Promise<void> {
+    if (s.method === 'browser') {
+      await this.viaBrowser({ kind: 'receipt', view, shop, paper: s.paper }, s);
+      return;
+    }
+    // The drawer opens for the first print of a bill paid (partly) in cash.
+    const drawer = s.openDrawer && view.hasCash && !view.duplicate && !view.voided;
+    const bytes = this.printer.buildReceiptBytes(view, this.escPos(s, shop, drawer));
+    await this.sendBytes(bytes, s, view.duplicate ? 1 : s.copies);
+  }
+
+  private escPos(s: PrinterSettings, shop: ReceiptShop, openDrawer: boolean) {
+    return { shop, columns: s.columns, autoCut: s.autoCut, openDrawer };
+  }
+
+  private async viaBrowser(job: Parameters<PrintHostService['render']>[0], s: PrinterSettings): Promise<void> {
+    this.host.render(job);
+    try {
+      await this.printer.printPage(s.paper);
+    } finally {
+      this.host.render(null);
+    }
+  }
+
+  private async sendBytes(bytes: Uint8Array, s: PrinterSettings, copies: number): Promise<void> {
+    if (s.method === 'rawbt') {
+      if (!this.printer.isAndroid()) {
+        throw new Error('RawBT works on Android only. Choose another print method under Settings → Printer.');
+      }
+      // RawBT prints whatever it is handed: repeat the job for extra copies.
+      const all = new Uint8Array(bytes.length * copies);
+      for (let i = 0; i < copies; i++) all.set(bytes, i * bytes.length);
+      this.printer.sendToRawBT(all);
+      return;
+    }
+    if (s.method === 'bridge') {
+      const t = s.target;
+      if (t.type === 'system' ? !t.name : !t.host) {
+        throw new Error('Choose the receipt printer under Settings → Printer.');
+      }
+      await this.bridge(s, '/print', {
+        method: 'POST',
+        body: JSON.stringify({ printer: t, data: this.printer.toBase64(bytes), copies }),
+      }, 30000);
+      return;
+    }
+    throw new Error('Unknown print method. Check Settings → Printer.');
+  }
+
+  private async bridge(s: PrinterSettings, path: string, init: RequestInit, timeoutMs: number): Promise<any> {
+    if (typeof fetch === 'undefined') throw new Error('Printing is not available here.');
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    const headers: Record<string, string> = {};
+    if (init.body) headers['Content-Type'] = 'application/json';
+    if (s.bridgeToken) headers['X-Bridge-Token'] = s.bridgeToken;
+    let res: Response;
+    try {
+      res = await fetch(s.bridgeUrl + path, { ...init, headers, signal: ctrl.signal, cache: 'no-store' });
+    } catch {
+      throw new Error(
+        'Print Bridge is not answering on this computer. Start "Kovais Print Bridge" and allow Chrome to reach it, ' +
+        'or change the print method under Settings → Printer.');
+    } finally {
+      clearTimeout(timer);
+    }
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || body?.ok === false) {
+      throw new Error(body?.message || `Print Bridge error (${res.status})`);
+    }
+    return body;
+  }
+}

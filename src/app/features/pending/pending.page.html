@@ -4,9 +4,10 @@
   <div class="pnd-header">
     <div class="pnd-header__left">
       <h1 class="pnd-header__title">Pending Bills</h1>
-      <p class="pnd-header__sub">Double-click any card to continue</p>
+      <p class="pnd-header__sub">Held orders — double-click a card to continue billing</p>
     </div>
     <div class="pnd-header__right">
+      <button class="pnd-refresh" (click)="loadBills()" [disabled]="loading" title="Refresh">⟳</button>
       <span class="pnd-badge">{{ bills.length }} pending</span>
     </div>
   </div>
@@ -24,16 +25,17 @@
       class="bill-card"
       *ngFor="let b of bills"
       (dblclick)="edit(b)"
+      (keydown.enter)="edit(b)"
       tabindex="0">
 
       <!-- TOP BAR -->
       <div class="bc-top">
         <div class="bc-top__left">
-          <span class="bc-id">Bill #{{ b.id }}</span>
-          <span class="bc-time">{{ b.created_at | date:'dd MMM, hh:mm a' }}</span>
+          <span class="bc-id">Bill #{{ b.id }}<span class="bc-token" *ngIf="b.token_no"> · Token {{ b.token_no }}</span></span>
+          <span class="bc-time">{{ b.created_at | date:'dd MMM, hh:mm a' }} · {{ orderTypeLabel[b.order_type] || 'Dine-in' }}</span>
         </div>
         <div class="bc-top__right">
-          <span class="bc-amount">&#8377;{{ b.grand_total }}</span>
+          <span class="bc-amount">&#8377;{{ b.grand_total | number:'1.2-2' }}</span>
         </div>
       </div>
 
@@ -50,19 +52,19 @@
       <div class="bc-items">
         <div class="bc-item" *ngFor="let i of b.items">
           <span class="bc-item__name">{{ i.name }} &times; {{ i.qty }}</span>
-          <span class="bc-item__price">&#8377;{{ i.price * i.qty }}</span>
+          <span class="bc-item__price">&#8377;{{ i.price * i.qty | number:'1.2-2' }}</span>
         </div>
       </div>
 
       <!-- FOOTER -->
       <div class="bc-footer">
-        <span class="bc-footer__badge">{{ b.items.length }} item{{ b.items.length !== 1 ? 's' : '' }}</span>
+        <span class="bc-footer__badge">{{ b.items.length }} item{{ b.items.length !== 1 ? 's' : '' }}<ng-container *ngIf="b.created_by_name"> · {{ b.created_by_name }}</ng-container></span>
         <div class="bc-footer__actions">
-          <button class="bc-btn bc-btn--edit" (click)="edit(b)" title="Edit bill">
+          <button class="bc-btn bc-btn--edit" (click)="edit(b)" title="Continue billing">
             <svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-            Edit
+            Open
           </button>
-          <button *ngIf="isAdmin" class="bc-btn bc-btn--cancel" (click)="cancelBill(b)" title="Cancel &amp; restore stock">
+          <button *ngIf="canCancel" class="bc-btn bc-btn--cancel" (click)="askCancel(b)" title="Cancel this held bill">
             <svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
             Cancel
           </button>
@@ -82,9 +84,33 @@
           <polyline points="12 6 12 12 16 14"/>
         </svg>
       </div>
-      <h3 class="empty-state__title">No Pending Bills</h3>
-      <p class="empty-state__sub">All bills have been completed</p>
+      <h3 class="empty-state__title">{{ loading ? 'Loading…' : 'No Pending Bills' }}</h3>
+      <p class="empty-state__sub" *ngIf="!loading">Held bills appear here</p>
     </div>
   </ng-template>
 
+</div>
+
+<!-- ══ CANCEL WITH REASON ══ -->
+<div class="ui-modal-backdrop" *ngIf="cancelTarget" (click)="closeCancel()"></div>
+<div class="ui-modal" *ngIf="cancelTarget as t" role="dialog" aria-modal="true">
+  <div class="ui-modal__head">
+    <div>
+      <h3>Cancel Bill #{{ t.id }}?</h3>
+      <p>₹{{ t.grand_total | number:'1.2-2' }} · {{ t.items.length }} item(s). The bill is kept with your reason for the audit trail.</p>
+    </div>
+    <button class="ui-modal__close" (click)="closeCancel()" aria-label="Close">✕</button>
+  </div>
+  <div class="ui-modal__body">
+    <label class="ui-label" for="cancel-reason">Reason</label>
+    <textarea id="cancel-reason" class="ui-input" rows="3" maxlength="500" [(ngModel)]="cancelReason"
+              placeholder="e.g. Customer left before ordering"></textarea>
+    <div class="ui-error" *ngIf="cancelError">{{ cancelError }}</div>
+  </div>
+  <div class="ui-modal__foot">
+    <button class="btn btn-outline" (click)="closeCancel()" [disabled]="cancelling">Keep bill</button>
+    <button class="btn btn-danger" (click)="confirmCancel()" [disabled]="cancelling">
+      {{ cancelling ? 'Cancelling…' : 'Cancel bill' }}
+    </button>
+  </div>
 </div>

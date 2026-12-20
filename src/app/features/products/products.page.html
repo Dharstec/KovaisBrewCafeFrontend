@@ -1,553 +1,236 @@
-<div class="prd">
+<div class="ui-page menu-page">
 
   <!-- ══ HEADER ══ -->
-  <div class="prd-header">
-    <div class="prd-header__left">
-      <h1 class="prd-header__title">Products</h1>
-      <p class="prd-header__sub">Manage café menu &amp; inventory</p>
+  <div class="ui-page-head">
+    <div>
+      <h1>Menu</h1>
+      <p>What the counter sells: items, prices, shortcut codes, add-ons and categories.</p>
     </div>
-    <button class="btn-add" (click)="openWizard()">+ Add Product</button>
-  </div>
-
-  <!-- ══ FILTER BAR ══ -->
-  <div class="prd-filter">
-    <div class="search-wrap">
-      <svg class="search-wrap__icon" xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="11" cy="11" r="8"/>
-        <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-      </svg>
-      <input
-        class="search-wrap__input"
-        type="text"
-        placeholder="Search products..."
-        [(ngModel)]="search"
-        (ngModelChange)="onSearchChange()" />
-    </div>
-
-    <select class="filter-select" [(ngModel)]="selectedCategory" (change)="onCategoryChange()">
-      <option value="">All Categories</option>
-      <option *ngFor="let c of categories" [value]="c.id">{{ c.name }}</option>
-    </select>
-  </div>
-
-  <!-- ══ SECTION TITLE ══ -->
-  <div class="section-title">
-    <span class="section-title__bar"></span>
-    <span class="section-title__text">Menu Items</span>
-  </div>
-
-  <!-- ══ PRODUCT GRID ══ -->
-  <div class="prd-grid">
-    <div class="prd-card" *ngFor="let p of products">
-
-      <!-- IMAGE -->
-      <div class="pc-img">
-        <img *ngIf="p.image_url" [src]="p.image_url" [alt]="p.name" />
-        <span *ngIf="!p.image_url" class="pc-img__placeholder">&#127861;</span>
-      </div>
-
-      <!-- BODY -->
-      <div class="pc-body">
-        <div class="pc-name">{{ p.name }}</div>
-        <div class="pc-meta">{{ p.category_name }} &bull; {{ p.unit_label || p.base_unit }}</div>
-
-        <div class="pc-price" *ngIf="p.is_sellable && !p.is_manual_price">
-          &#8377; {{ p.price }}
-        </div>
-
-        <div class="pc-tags">
-          <span class="pc-tag pc-tag--sell" *ngIf="p.is_sellable">Sell</span>
-          <span class="pc-tag pc-tag--stock" *ngIf="p.recipe_count > 0">Recipe ✓</span>
-          <span class="pc-tag pc-tag--direct" *ngIf="p.stock_item_id && p.recipe_count == 0">Direct Stock</span>
-          <span class="pc-tag pc-tag--low" *ngIf="p.is_sellable && !p.stock_item_id && p.recipe_count == 0">No Tracking</span>
-        </div>
-      </div>
-
-      <!-- ACTIONS -->
-      <div class="pc-actions">
-        <button class="btn-edit" (click)="edit(p)">Edit</button>
-        <button class="btn-delete" (click)="remove(p.id)">Delete</button>
-      </div>
-
+    <div class="ui-actions" *ngIf="canEdit">
+      <button class="btn btn-outline" *ngIf="tab === 'items'" (click)="setTab('categories')">Categories</button>
+      <button class="btn btn-primary" (click)="openCreate()">+ Add item</button>
     </div>
   </div>
 
-  <!-- ══ PAGINATION ══ -->
-  <div class="pagination" *ngIf="totalPages > 1">
-    <button class="pagination__btn" (click)="changePage(page - 1)" [disabled]="page === 1">&#8249;</button>
-
-    <button
-      class="pagination__btn"
-      *ngFor="let p of pages"
-      (click)="changePage(p)"
-      [class.pagination__btn--active]="p === page">
-      {{ p }}
-    </button>
-
-    <button class="pagination__btn" (click)="changePage(page + 1)" [disabled]="page === totalPages">&#8250;</button>
+  <div class="ui-tabs">
+    <button [class.active]="tab === 'items'" (click)="setTab('items')">Items <span class="tab-count">{{ total }}</span></button>
+    <button [class.active]="tab === 'categories'" (click)="setTab('categories')">Categories <span class="tab-count">{{ categories.length }}</span></button>
   </div>
 
-  <!-- ══ MODAL ══ -->
-  <div class="modal-overlay" *ngIf="show" (click)="close()">
-    <div class="modal" (click)="$event.stopPropagation()">
+  <!-- ══════════════ ITEMS ══════════════ -->
+  <ng-container *ngIf="tab === 'items'">
 
-      <!-- MODAL HEADER -->
-      <div class="modal__header">
-        <h3 class="modal__title">{{ form.id ? 'Edit Product' : 'Add Product' }}</h3>
-        <button class="modal__close" (click)="close()">&#10005;</button>
+    <div class="ui-toolbar">
+      <div class="ui-field grow">
+        <label class="ui-label" for="menu-search">Search</label>
+        <input id="menu-search" class="ui-input" type="search" [(ngModel)]="search" (input)="onSearchInput()"
+               placeholder="Item name or shortcut code" />
       </div>
+      <div class="ui-field">
+        <label class="ui-label" for="menu-cat">Category</label>
+        <select id="menu-cat" class="ui-input" [(ngModel)]="categoryFilter" (ngModelChange)="onCategoryFilter()">
+          <option [ngValue]="null">All categories</option>
+          <option *ngFor="let c of categories" [ngValue]="c.id">{{ c.name }}</option>
+        </select>
+      </div>
+    </div>
 
-      <!-- MODAL BODY -->
-      <div class="modal__body">
-
-        <div class="form-group">
-          <label class="form-label">Product Name</label>
-          <input class="form-input" type="text" [(ngModel)]="form.name" placeholder="e.g. Cappuccino" />
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">Category</label>
-          <select class="form-input" [(ngModel)]="form.category_id">
-            <option [ngValue]="null">Select category</option>
-            <option *ngFor="let c of categories" [ngValue]="c.id">{{ c.name }}</option>
-          </select>
-        </div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">Sellable</label>
-            <select class="form-input" [(ngModel)]="form.is_sellable">
-              <option [ngValue]="true">Yes</option>
-              <option [ngValue]="false">No</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-row" *ngIf="form.is_sellable">
-          <div class="form-group">
-            <label class="form-label">Manual Price</label>
-            <select class="form-input" [(ngModel)]="form.is_manual_price">
-              <option [ngValue]="false">No</option>
-              <option [ngValue]="true">Yes</option>
-            </select>
-          </div>
-
-          <div class="form-group" *ngIf="!form.is_manual_price">
-            <label class="form-label">Price (&#8377;)</label>
-            <input class="form-input" type="number" [(ngModel)]="form.price" placeholder="0.00" />
-          </div>
-        </div>
-
-        <!-- STOCK TRACKING -->
-        <div class="stock-track-box" *ngIf="form.is_sellable">
-          <div class="stb-header">
-            <h4 class="stb-title">Stock Tracking</h4>
-            <p class="stb-sub">How is stock managed when this product is sold?</p>
-          </div>
-
-          <div class="stb-modes">
-            <button class="stb-mode" [class.stb-mode--active]="form.stock_mode === 'none'"
-              (click)="setStockMode('none')">
-              <span class="stb-mode__icon">&#9711;</span>
-              <span class="stb-mode__label">No Tracking</span>
-              <span class="stb-mode__desc">Services, add-ons</span>
-            </button>
-            <button class="stb-mode" [class.stb-mode--active]="form.stock_mode === 'direct'"
-              (click)="setStockMode('direct')">
-              <span class="stb-mode__icon">&#8594;</span>
-              <span class="stb-mode__label">Direct Stock</span>
-              <span class="stb-mode__desc">Buy &amp; sell (Coke, chips)</span>
-            </button>
-            <button class="stb-mode" [class.stb-mode--active]="form.stock_mode === 'recipe'"
-              (click)="setStockMode('recipe')">
-              <span class="stb-mode__icon">&#9881;</span>
-              <span class="stb-mode__label">Recipe / Made</span>
-              <span class="stb-mode__desc">Prepared from ingredients</span>
-            </button>
-          </div>
-
-          <!-- Direct Stock: link to a single stock item -->
-          <div class="stb-direct" *ngIf="form.stock_mode === 'direct'">
-            <div class="form-group">
-              <label class="form-label">Linked Stock Item
-                <span class="form-hint">1 unit sold = 1 unit deducted from this stock item</span>
-              </label>
-              <select class="form-input" [(ngModel)]="form.stock_item_id">
-                <option [ngValue]="null">Select stock item…</option>
-                <option *ngFor="let s of stockProducts" [ngValue]="s.id">
-                  {{ s.name }} — {{ s.current_qty }} {{ s.unit_label }} in stock
-                </option>
-              </select>
-            </div>
-          </div>
-
-          <!-- Recipe: ingredients list -->
-          <div class="stb-recipe" *ngIf="form.stock_mode === 'recipe'">
-            <div class="recipe-table">
-              <div class="recipe-row recipe-row--header">
-                <span>Raw Material</span>
-                <span>Qty Used per Sale</span>
-                <span></span>
+    <div class="ui-table-wrap">
+      <table class="ui-table menu-table">
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Category</th>
+            <th class="num">Price</th>
+            <th>Shortcut</th>
+            <th>Add-ons</th>
+            <th>Today</th>
+            <th *ngIf="canEdit"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let p of products; trackBy: trackById" [class.row-off]="!p.is_available">
+            <td>
+              <div class="item-cell">
+                <img *ngIf="p.image_url" [src]="p.image_url" alt="" loading="lazy" class="item-thumb" />
+                <span *ngIf="!p.image_url" class="item-thumb item-thumb--blank">{{ p.name.charAt(0) }}</span>
+                <div>
+                  <div class="item-name">{{ p.name }}</div>
+                  <div class="item-flags">
+                    <span class="ui-badge" *ngIf="!p.is_sellable" title="Hidden from the billing screen">Not on billing</span>
+                    <span class="ui-badge ui-badge--purple" *ngIf="p.is_manual_price">Price typed at counter</span>
+                  </div>
+                </div>
               </div>
-              <div class="recipe-row" *ngFor="let r of recipeItems; let i = index">
-                <select class="form-input" [(ngModel)]="r.stock_item_id">
-                  <option [ngValue]="null">Select stock item</option>
-                  <option *ngFor="let s of stockProducts" [ngValue]="s.id">
-                    {{ s.name }} ({{ s.unit_label }} — {{ s.current_qty }} in stock)
-                  </option>
-                </select>
-                <input class="form-input" type="number" step="0.001" min="0.001"
-                  [(ngModel)]="r.used_qty" placeholder="qty per sale" />
-                <button class="btn-recipe-remove" (click)="removeRecipe(i)">&#10005;</button>
-              </div>
-            </div>
-            <button class="btn-add-ingredient" (click)="addRecipe()">+ Add Ingredient</button>
-          </div>
-        </div>
-
-        <!-- ADD-ONS (only for existing products) -->
-        <div class="addon-box" *ngIf="form.id && form.is_sellable">
-          <div class="addon-box__header">
-            <h4 class="addon-box__title">Add-ons</h4>
-            <p class="addon-box__sub">Extra items the customer can optionally add (e.g. Extra Cup &#8377;10, Extra Shot &#8377;30)</p>
-          </div>
-
-          <!-- Existing add-ons list -->
-          <div class="addon-list" *ngIf="addons.length">
-            <div class="addon-row" *ngFor="let a of addons">
-              <span class="addon-row__name">{{ a.name }}</span>
-              <span class="addon-row__price">&#8377;{{ a.price }}</span>
-              <button class="addon-row__del" type="button" (click)="removeAddon(a.id)">&#10005;</button>
-            </div>
-          </div>
-          <p class="addon-empty" *ngIf="!addons.length">No add-ons configured yet.</p>
-
-          <!-- Add new add-on -->
-          <div class="addon-form">
-            <input class="form-input addon-form__name" type="text" [(ngModel)]="addonForm.name" placeholder="Add-on name (e.g. Extra Cup)" />
-            <input class="form-input addon-form__price" type="number" min="0" step="0.5" [(ngModel)]="addonForm.price" placeholder="&#8377; Price" />
-            <button class="btn-addon-add" type="button" (click)="addAddon()" [disabled]="addonSaving">
-              {{ addonSaving ? '…' : '+ Add' }}
-            </button>
-          </div>
-          <p class="save-error" *ngIf="addonError">{{ addonError }}</p>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">Image URL</label>
-          <input class="form-input" type="text" [(ngModel)]="form.image_url" placeholder="https://..." />
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">
-            Billing Shortcut Code
-            <span class="form-hint">Type this code on the billing screen to instantly add — e.g. <strong>S</strong> (Samosa), <strong>SB</strong> (Salt Biscuit), <strong>SR</strong> (Shawarma Roll)</span>
-          </label>
-          <input
-            class="form-input form-input--shortcut"
-            type="text"
-            maxlength="5"
-            [(ngModel)]="form.shortcut_key"
-            placeholder="e.g. SB"
-            style="text-transform:uppercase"
-            (input)="form.shortcut_key = form.shortcut_key?.toLowerCase()"
-          />
-        </div>
-
+            </td>
+            <td class="muted">{{ p.category_name || '—' }}</td>
+            <td class="num"><b>{{ priceLabel(p) }}</b></td>
+            <td><code *ngIf="p.shortcut_key" class="shortcut">{{ p.shortcut_key }}</code><span *ngIf="!p.shortcut_key" class="muted">—</span></td>
+            <td><span class="muted" *ngIf="!p.addon_count">—</span><span class="ui-badge ui-badge--info" *ngIf="p.addon_count">{{ p.addon_count }}</span></td>
+            <td>
+              <button class="avail-toggle" [class.avail-toggle--off]="!p.is_available"
+                      [disabled]="togglingId === p.id" (click)="toggleAvailability(p)"
+                      [title]="p.is_available ? 'Mark sold out for today' : 'Put back on sale'">
+                <span class="avail-dot"></span>{{ p.is_available ? 'On sale' : 'Sold out' }}
+              </button>
+            </td>
+            <td *ngIf="canEdit" class="row-actions">
+              <button class="btn btn-outline btn-sm" (click)="openEdit(p)">Edit</button>
+              <button class="btn btn-ghost btn-sm danger" (click)="askDelete(p)" title="Remove from the menu">Remove</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="ui-empty" *ngIf="!products.length">
+        {{ loading ? 'Loading the menu…' : (search || categoryFilter ? 'No items match this search.' : 'No items yet. Add the first one.') }}
       </div>
+    </div>
 
-      <!-- MODAL FOOTER -->
-      <div class="modal__footer">
-        <p class="save-error" *ngIf="saveError">{{ saveError }}</p>
-        <button class="btn-cancel" (click)="close()" [disabled]="saving">Cancel</button>
-        <button class="btn-save" (click)="save()" [disabled]="saving">
-          {{ saving ? 'Saving…' : 'Save Product' }}
+    <div class="pager" *ngIf="totalPages > 1">
+      <button class="btn btn-outline btn-sm" (click)="prev()" [disabled]="page === 1 || loading">‹ Prev</button>
+      <span>Page {{ page }} of {{ totalPages }} · {{ total }} items</span>
+      <button class="btn btn-outline btn-sm" (click)="next()" [disabled]="page === totalPages || loading">Next ›</button>
+    </div>
+  </ng-container>
+
+  <!-- ══════════════ CATEGORIES ══════════════ -->
+  <ng-container *ngIf="tab === 'categories'">
+    <div class="ui-card">
+      <h2>Categories</h2>
+      <p>Group the menu on the billing screen. A category with items in it cannot be deleted.</p>
+
+      <form class="cat-add" *ngIf="canEdit" (ngSubmit)="addCategory()">
+        <input class="ui-input" name="newCategory" [(ngModel)]="newCategory" placeholder="New category, e.g. Hot Coffee" maxlength="100" />
+        <button class="btn btn-primary" type="submit" [disabled]="!newCategory.trim() || savingCategory">
+          {{ savingCategory ? 'Adding…' : 'Add' }}
         </button>
-      </div>
+      </form>
+      <div class="ui-error" *ngIf="categoryError">{{ categoryError }}</div>
 
+      <div class="ui-table-wrap cat-table">
+        <table class="ui-table">
+          <thead>
+            <tr><th>Name</th><th class="num">Items</th><th *ngIf="canEdit"></th></tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let c of categories; trackBy: trackById">
+              <td>
+                <ng-container *ngIf="renameId !== c.id">{{ c.name }}</ng-container>
+                <input *ngIf="renameId === c.id" class="ui-input" [(ngModel)]="renameValue" maxlength="100"
+                       (keydown.enter)="saveRename(c)" (keydown.escape)="cancelRename()" />
+              </td>
+              <td class="num">{{ c.product_count || 0 }}</td>
+              <td *ngIf="canEdit" class="row-actions">
+                <ng-container *ngIf="renameId !== c.id">
+                  <button class="btn btn-outline btn-sm" (click)="startRename(c)">Rename</button>
+                  <button class="btn btn-ghost btn-sm danger" (click)="deleteCategory(c)" [disabled]="!!c.product_count"
+                          [title]="c.product_count ? 'Move or remove its items first' : 'Delete'">Delete</button>
+                </ng-container>
+                <ng-container *ngIf="renameId === c.id">
+                  <button class="btn btn-primary btn-sm" (click)="saveRename(c)">Save</button>
+                  <button class="btn btn-ghost btn-sm" (click)="cancelRename()">Cancel</button>
+                </ng-container>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="ui-empty" *ngIf="!categories.length">{{ loadingCategories ? 'Loading…' : 'No categories yet.' }}</div>
+      </div>
     </div>
+  </ng-container>
+</div>
+
+<!-- ══════════════ ADD / EDIT ITEM ══════════════ -->
+<div class="ui-modal-backdrop" *ngIf="form" (click)="closeForm()"></div>
+<div class="ui-modal ui-modal--wide" *ngIf="form as f" role="dialog" aria-modal="true">
+  <div class="ui-modal__head">
+    <div>
+      <h3>{{ f.id ? 'Edit item' : 'Add item' }}</h3>
+      <p>{{ f.id ? 'Changes show on the billing screen straight away. Old bills keep their old price.' : 'It appears on the billing screen as soon as it is saved.' }}</p>
+    </div>
+    <button class="ui-modal__close" (click)="closeForm()" aria-label="Close">✕</button>
   </div>
 
-  <!-- ════════════════════════════════════════════════════════
-       4-STEP CREATE WIZARD
-       Step 1 — Product details
-       Step 2 — Stock tracking mode
-       Step 3 — Stock item / Ingredients
-       Step 4 — Initial purchase (optional)
-       ════════════════════════════════════════════════════════ -->
-  <div class="modal-overlay" *ngIf="wizardOpen" (click)="closeWizard()">
-    <div class="modal wizard" (click)="$event.stopPropagation()">
-
-      <!-- Header -->
-      <div class="modal__header wiz-header">
-        <h3 class="modal__title">New Product · Step {{ wizardStep }} of 4</h3>
-        <button class="modal__close" (click)="closeWizard()">&#10005;</button>
+  <form class="ui-modal__body" (ngSubmit)="save()" id="productForm">
+    <div class="ui-form-grid">
+      <div class="ui-field span-2">
+        <label class="ui-label" for="pf-name">Name</label>
+        <input id="pf-name" class="ui-input" name="name" [(ngModel)]="f.name" maxlength="150" placeholder="e.g. Filter Coffee" required />
       </div>
 
-      <!-- Progress bar -->
-      <div class="wiz-progress">
-        <div class="wiz-step" [class.wiz-step--done]="wizardStep > 1" [class.wiz-step--active]="wizardStep === 1">
-          <div class="wiz-step__dot">1</div><div class="wiz-step__label">Product</div>
-        </div>
-        <div class="wiz-bar"  [class.wiz-bar--done]="wizardStep > 1"></div>
-        <div class="wiz-step" [class.wiz-step--done]="wizardStep > 2" [class.wiz-step--active]="wizardStep === 2">
-          <div class="wiz-step__dot">2</div><div class="wiz-step__label">Stock mode</div>
-        </div>
-        <div class="wiz-bar"  [class.wiz-bar--done]="wizardStep > 2"></div>
-        <div class="wiz-step" [class.wiz-step--done]="wizardStep > 3" [class.wiz-step--active]="wizardStep === 3">
-          <div class="wiz-step__dot">3</div><div class="wiz-step__label">Ingredient</div>
-        </div>
-        <div class="wiz-bar"  [class.wiz-bar--done]="wizardStep > 3"></div>
-        <div class="wiz-step" [class.wiz-step--active]="wizardStep === 4">
-          <div class="wiz-step__dot">4</div><div class="wiz-step__label">First buy</div>
-        </div>
+      <div class="ui-field">
+        <label class="ui-label" for="pf-cat">Category</label>
+        <select id="pf-cat" class="ui-input" name="category" [(ngModel)]="f.category_id">
+          <option [ngValue]="null" disabled>Choose…</option>
+          <option *ngFor="let c of categories" [ngValue]="c.id">{{ c.name }}</option>
+        </select>
       </div>
 
-      <!-- Body -->
-      <div class="modal__body wiz-body">
-
-        <!-- ── STEP 1 ── -->
-        <ng-container *ngIf="wizardStep === 1">
-          <p class="wiz-help">Tell us what you're selling. We'll set up its stock in the next steps.</p>
-
-          <div class="form-group">
-            <label class="form-label">Product Name <span class="req">*</span></label>
-            <input class="form-input" type="text" [(ngModel)]="wizardForm.name" placeholder="e.g. Cappuccino, Lays Chips" />
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Category <span class="req">*</span></label>
-            <select class="form-input" [(ngModel)]="wizardForm.category_id">
-              <option [ngValue]="null">Select category</option>
-              <option *ngFor="let c of categories" [ngValue]="c.id">{{ c.name }}</option>
-            </select>
-          </div>
-
-          <div class="form-row">
-            <div class="form-group">
-              <label class="form-label">Sellable</label>
-              <select class="form-input" [(ngModel)]="wizardForm.is_sellable">
-                <option [ngValue]="true">Yes</option>
-                <option [ngValue]="false">No</option>
-              </select>
-            </div>
-            <div class="form-group" *ngIf="wizardForm.is_sellable">
-              <label class="form-label">Manual Price</label>
-              <select class="form-input" [(ngModel)]="wizardForm.is_manual_price">
-                <option [ngValue]="false">No (fixed price)</option>
-                <option [ngValue]="true">Yes (cashier enters)</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="form-group" *ngIf="wizardForm.is_sellable && !wizardForm.is_manual_price">
-            <label class="form-label">Price (₹) <span class="req">*</span></label>
-            <input class="form-input" type="number" min="0" step="0.01" [(ngModel)]="wizardForm.price" placeholder="0.00" />
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Image URL <span class="form-hint">optional</span></label>
-            <input class="form-input" type="text" [(ngModel)]="wizardForm.image_url" placeholder="https://..." />
-          </div>
-        </ng-container>
-
-
-        <!-- ── STEP 2 ── -->
-        <ng-container *ngIf="wizardStep === 2">
-          <p class="wiz-help">How is the stock for <strong>{{ wizardForm.name || 'this product' }}</strong> tracked?</p>
-
-          <div class="wiz-modes">
-            <button class="wiz-mode" [class.wiz-mode--active]="wizardForm.stock_mode === 'recipe'"
-                    (click)="setWizardMode('recipe')">
-              <div class="wiz-mode__icon">⚙️</div>
-              <div class="wiz-mode__title">Recipe / Made</div>
-              <div class="wiz-mode__desc">Made from raw ingredients (e.g. coffee, juice).<br>One sale uses fixed quantity of each ingredient.</div>
-            </button>
-
-            <button class="wiz-mode" [class.wiz-mode--active]="wizardForm.stock_mode === 'direct'"
-                    (click)="setWizardMode('direct')">
-              <div class="wiz-mode__icon">→</div>
-              <div class="wiz-mode__title">Direct Stock</div>
-              <div class="wiz-mode__desc">Sold as-is (e.g. biscuits, water bottle).<br>One sale = one unit out of stock.</div>
-            </button>
-
-            <button class="wiz-mode" [class.wiz-mode--active]="wizardForm.stock_mode === 'none'"
-                    (click)="setWizardMode('none')">
-              <div class="wiz-mode__icon">○</div>
-              <div class="wiz-mode__title">No Tracking</div>
-              <div class="wiz-mode__desc">Services or anything not held as stock (cleaning fee, custom drink).</div>
-            </button>
-          </div>
-        </ng-container>
-
-
-        <!-- ── STEP 3 ── -->
-        <ng-container *ngIf="wizardStep === 3">
-
-          <ng-container *ngIf="wizardForm.stock_mode === 'none'">
-            <div class="wiz-skip">
-              <p>This product won't track stock. You can move on.</p>
-            </div>
-          </ng-container>
-
-          <ng-container *ngIf="wizardForm.stock_mode === 'direct'">
-            <p class="wiz-help">Pick the existing stock item that will be deducted on each sale, OR enter a new one to create.</p>
-            <ng-container *ngTemplateOutlet="ingredientRow; context: { $implicit: wizardIngredients[0], i: 0, isRecipe: false }"></ng-container>
-          </ng-container>
-
-          <ng-container *ngIf="wizardForm.stock_mode === 'recipe'">
-            <p class="wiz-help">Add every ingredient that's used per single sale of <strong>{{ wizardForm.name }}</strong>. Enter a name to create a new ingredient on-the-fly.</p>
-
-            <div class="wiz-ing-list">
-              <div class="wiz-ing" *ngFor="let ing of wizardIngredients; let i = index">
-                <div class="wiz-ing__head">
-                  <span class="wiz-ing__num">Ingredient {{ i + 1 }}</span>
-                  <button class="wiz-ing__remove" *ngIf="wizardIngredients.length > 1" (click)="removeIngredient(i)" type="button">Remove</button>
-                </div>
-                <ng-container *ngTemplateOutlet="ingredientRow; context: { $implicit: ing, i: i, isRecipe: true }"></ng-container>
-              </div>
-            </div>
-
-            <button class="btn-add-ingredient" type="button" (click)="addIngredient()">+ Add another ingredient</button>
-          </ng-container>
-
-          <!-- Reusable per-ingredient block -->
-          <ng-template #ingredientRow let-ing let-i="i" let-isRecipe="isRecipe">
-            <div class="wiz-ing__row">
-              <div class="form-group">
-                <label class="form-label">Existing stock item</label>
-                <select class="form-input" [(ngModel)]="ing.stock_item_id" (ngModelChange)="onIngredientSelect(ing)">
-                  <option [ngValue]="null">— or create new below —</option>
-                  <option *ngFor="let s of stockProducts" [ngValue]="s.id">
-                    {{ s.name }} ({{ s.unit_label }} — {{ s.current_qty }} in stock)
-                  </option>
-                </select>
-              </div>
-
-              <div class="form-group" *ngIf="isRecipe">
-                <label class="form-label">Qty per sale <span class="req">*</span></label>
-                <input class="form-input" type="number" min="0.001" step="0.001" [(ngModel)]="ing.used_qty" placeholder="e.g. 30" />
-              </div>
-            </div>
-
-            <details class="wiz-create-block" [open]="!ing.stock_item_id">
-              <summary>Or create a new stock item</summary>
-              <div class="form-row">
-                <div class="form-group">
-                  <label class="form-label">Name</label>
-                  <input class="form-input" type="text" [(ngModel)]="ing.new_name" (ngModelChange)="onNewNameChange(ing)" placeholder="e.g. Biscuit, Coffee Beans" />
-                </div>
-                <div class="form-group form-group--sm">
-                  <label class="form-label">Unit</label>
-                  <select class="form-input" [(ngModel)]="ing.new_base_unit" (ngModelChange)="ing.new_unit_label = ing.new_base_unit">
-                    <option value="pcs">pcs</option>
-                    <option value="gm">gm</option>
-                    <option value="kg">kg</option>
-                    <option value="ml">ml</option>
-                    <option value="litre">litre</option>
-                    <option value="pack">pack</option>
-                  </select>
-                </div>
-                <div class="form-group form-group--sm">
-                  <label class="form-label">Min qty <span class="form-hint">low alert</span></label>
-                  <input class="form-input" type="number" min="0" [(ngModel)]="ing.new_min_qty" placeholder="0" />
-                </div>
-              </div>
-              <p class="wiz-tiny-hint">
-                Stock will be tracked in <strong>{{ ing.new_base_unit }}</strong>.
-              </p>
-            </details>
-          </ng-template>
-        </ng-container>
-
-
-        <!-- ── STEP 4 ── -->
-        <ng-container *ngIf="wizardStep === 4">
-          <ng-container *ngIf="wizardForm.stock_mode === 'none' || wizardPurchases.length === 0">
-            <div class="wiz-skip">
-              <p>No stock to buy initially. Click <strong>Finish</strong> to save the product.</p>
-            </div>
-          </ng-container>
-
-          <ng-container *ngIf="wizardPurchases.length > 0">
-            <p class="wiz-help">Optional: enter your opening stock for each ingredient. Skip a row to add later.</p>
-
-            <div class="wiz-buy-list">
-              <div class="wiz-buy" *ngFor="let p of wizardPurchases; let i = index">
-                <div class="wiz-buy__head">{{ ingredientLabel(i) }}<span class="wiz-buy__unit"> · {{ ingredientUnitLabel(i) }}</span></div>
-
-                <!-- Primary fields -->
-                <div class="form-row">
-                  <div class="form-group form-group--sm">
-                    <label class="form-label">
-                      Qty ({{ ingredientUnitLabel(i) }})
-                    </label>
-                    <input class="form-input" type="number" min="0.001" step="0.001"
-                           [(ngModel)]="p.qty"
-                           [readonly]="p.showBreakdown"
-                           [style.background]="p.showBreakdown ? '#f1f5f9' : ''"
-                           [style.fontWeight]="p.showBreakdown ? '700' : ''"
-                           placeholder="e.g. 40" />
-                    <small *ngIf="p.showBreakdown" class="form-hint">auto-filled</small>
-                  </div>
-                  <div class="form-group form-group--sm">
-                    <label class="form-label">Price / unit (₹)</label>
-                    <input class="form-input" type="number" min="0" step="0.01" [(ngModel)]="p.purchase_price" placeholder="0.00" />
-                  </div>
-                  <div class="form-group form-group--sm">
-                    <label class="form-label">Expiry <span class="form-hint">optional</span></label>
-                    <input class="form-input" type="date" [(ngModel)]="p.expiry_date" />
-                  </div>
-                  <div class="form-group">
-                    <label class="form-label">Supplier <span class="form-hint">optional</span></label>
-                    <input class="form-input" type="text" [(ngModel)]="p.supplier" placeholder="vendor name" />
-                  </div>
-                </div>
-
-                <!-- Pack breakdown (optional) -->
-                <div style="margin:4px 0 8px">
-                  <button type="button" (click)="togglePurchaseBreakdown(p)"
-                          style="background:none;border:1px dashed #94a3b8;color:#374151;border-radius:6px;padding:4px 12px;cursor:pointer;font-size:12px">
-                    {{ p.showBreakdown ? '✕ Remove pack breakdown' : '＋ Bought in packs?' }}
-                  </button>
-                </div>
-                <div *ngIf="p.showBreakdown" class="form-row" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;margin-bottom:8px">
-                  <div class="form-group form-group--sm">
-                    <label class="form-label">No. of Packs</label>
-                    <input class="form-input" type="number" min="1" step="1" [(ngModel)]="p.packs" (ngModelChange)="recomputePurchaseQty(p)" placeholder="e.g. 2" />
-                  </div>
-                  <div class="form-group form-group--sm">
-                    <label class="form-label">Qty per Pack ({{ ingredientUnitLabel(i) }})</label>
-                    <input class="form-input" type="number" min="0.001" step="0.001" [(ngModel)]="p.qty_per_pack" (ngModelChange)="recomputePurchaseQty(p)" placeholder="e.g. 40" />
-                  </div>
-                  <div class="form-group form-group--sm" style="align-self:flex-end;padding-bottom:6px">
-                    <span style="font-size:13px;color:#374151">
-                      = <strong style="font-size:15px">{{ p.qty || '—' }}</strong> {{ ingredientUnitLabel(i) }} total
-                    </span>
-                  </div>
-                </div>
-
-              </div>
-            </div>
-          </ng-container>
-        </ng-container>
-
+      <div class="ui-field">
+        <label class="ui-label" for="pf-price">Price (₹)</label>
+        <input id="pf-price" class="ui-input" name="price" type="number" min="0" step="0.5" [(ngModel)]="f.price"
+               [placeholder]="f.is_manual_price ? 'Optional' : '0'" />
       </div>
 
-      <!-- Footer -->
-      <div class="modal__footer wiz-footer">
-        <p class="save-error" *ngIf="wizardError">{{ wizardError }}</p>
-        <div class="wiz-foot-buttons">
-          <button class="btn-cancel" (click)="closeWizard()" [disabled]="wizardSaving">Cancel</button>
-          <button class="btn-back" *ngIf="wizardStep > 1" (click)="goBack()" [disabled]="wizardSaving">← Back</button>
-          <button class="btn-save" (click)="goNext()" [disabled]="wizardSaving">
-            <ng-container *ngIf="wizardStep < 4">Next →</ng-container>
-            <ng-container *ngIf="wizardStep === 4">{{ wizardSaving ? 'Saving…' : 'Finish' }}</ng-container>
-          </button>
-        </div>
+      <div class="ui-field">
+        <label class="ui-label" for="pf-key">Shortcut code</label>
+        <input id="pf-key" class="ui-input" name="shortcut" [(ngModel)]="f.shortcut_key" maxlength="10" placeholder="e.g. fc" autocomplete="off" />
+        <span class="ui-hint">Type it in billing search to add the item fast.</span>
       </div>
 
+      <div class="ui-field">
+        <label class="ui-label" for="pf-img">Image URL</label>
+        <input id="pf-img" class="ui-input" name="image" [(ngModel)]="f.image_url" maxlength="2000" placeholder="https://…" />
+      </div>
+
+      <div class="ui-field span-2 checks">
+        <label class="ui-check"><input type="checkbox" name="manual" [(ngModel)]="f.is_manual_price" /> Price is typed at the counter (e.g. cakes by weight)</label>
+        <label class="ui-check"><input type="checkbox" name="sellable" [(ngModel)]="f.is_sellable" /> Show on the billing screen</label>
+        <label class="ui-check"><input type="checkbox" name="available" [(ngModel)]="f.is_available" /> On sale now (untick = sold out today)</label>
+      </div>
     </div>
-  </div>
 
+    <div class="ui-error" *ngIf="formError">{{ formError }}</div>
+
+    <!-- Add-ons (edit only) -->
+    <div class="addons" *ngIf="f.id">
+      <div class="addons__head">
+        <b>Add-ons</b>
+        <span class="ui-hint">Extras the cashier can add to this item, e.g. Extra shot ₹20.</span>
+      </div>
+      <div class="ui-empty small" *ngIf="addonsLoading">Loading…</div>
+      <div class="addon-row" *ngFor="let a of addons">
+        <span>{{ a.name }}</span>
+        <span class="addon-price">₹{{ a.price }}</span>
+        <button type="button" class="btn btn-ghost btn-sm danger" (click)="removeAddon(a)">Remove</button>
+      </div>
+      <div class="addon-add">
+        <input class="ui-input" name="addonName" [(ngModel)]="addonName" placeholder="Add-on name" maxlength="100" (keydown.enter)="$event.preventDefault(); addAddon()" />
+        <input class="ui-input addon-add__price" name="addonPrice" type="number" min="0" [(ngModel)]="addonPrice" placeholder="₹" (keydown.enter)="$event.preventDefault(); addAddon()" />
+        <button type="button" class="btn btn-outline" (click)="addAddon()" [disabled]="addonSaving">{{ addonSaving ? 'Adding…' : 'Add' }}</button>
+      </div>
+      <div class="ui-error" *ngIf="addonError">{{ addonError }}</div>
+    </div>
+  </form>
+
+  <div class="ui-modal__foot">
+    <button class="btn btn-outline" type="button" (click)="closeForm()" [disabled]="saving">Close</button>
+    <button class="btn btn-primary" type="submit" form="productForm" [disabled]="saving">{{ saving ? 'Saving…' : (f.id ? 'Save' : 'Add item') }}</button>
+  </div>
+</div>
+
+<!-- ══════════════ REMOVE ITEM ══════════════ -->
+<div class="ui-modal-backdrop" *ngIf="deleteTarget" (click)="closeDelete()"></div>
+<div class="ui-modal" *ngIf="deleteTarget as d" role="dialog" aria-modal="true">
+  <div class="ui-modal__head">
+    <div>
+      <h3>Remove “{{ d.name }}” from the menu?</h3>
+      <p>It disappears from billing and this list. Past bills keep it, and reports still count its sales. To stop selling it just for today, use “Sold out” instead.</p>
+    </div>
+    <button class="ui-modal__close" (click)="closeDelete()" aria-label="Close">✕</button>
+  </div>
+  <div class="ui-modal__foot">
+    <button class="btn btn-outline" (click)="closeDelete()" [disabled]="deleting">Keep it</button>
+    <button class="btn btn-danger" (click)="confirmDelete()" [disabled]="deleting">{{ deleting ? 'Removing…' : 'Remove' }}</button>
+  </div>
 </div>

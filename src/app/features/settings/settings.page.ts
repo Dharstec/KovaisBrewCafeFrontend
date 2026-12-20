@@ -1,0 +1,298 @@
+import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { AuthApi } from '../../core/api/auth.api';
+import { Shop, ShopApi, ShopUpdate } from '../../core/api/shop.api';
+import { apiErrorMessage } from '../../core/api/api-error';
+import { ToastService } from '../../core/services/toast.service';
+import {
+  BridgeTarget, PrintMethod, PrinterSettings, PrinterSettingsService, defaultPrinterSettings
+} from '../../core/services/printer-settings.service';
+import { BridgePrinter, ReceiptPrintService } from '../../core/services/receipt-print.service';
+import { ShopProfileService, toReceiptShop } from '../../core/services/shop-profile.service';
+import { DEFAULT_COLUMNS, PaperWidth, ReceiptShop } from '../../core/services/printer.service';
+
+type SettingsTab = 'printer' | 'receipt' | 'account';
+type BridgeState = 'unknown' | 'checking' | 'ok' | 'down';
+
+const TABS: SettingsTab[] = ['printer', 'receipt', 'account'];
+
+/**
+ * Settings
+ *  • Printer — how THIS device prints (kept in this browser)
+ *  • Receipt — the shop details printed on every receipt (admin)
+ *  • Account — change your own password
+ */
+@Component({
+  standalone: true,
+  selector: 'app-settings-page',
+  imports: [CommonModule, FormsModule],
+  templateUrl: './settings.page.html',
+  styleUrls: ['./settings.page.scss']
+})
+export class SettingsPage implements OnInit {
+
+  private route      = inject(ActivatedRoute);
+  private router     = inject(Router);
+  private destroyRef = inject(DestroyRef);
+  private store      = inject(PrinterSettingsService);
+  private shopApi    = inject(ShopApi);
+  private profile    = inject(ShopProfileService);
+  private auth       = inject(AuthApi);
+  private toast      = inject(ToastService);
+  readonly receiptPrint = inject(ReceiptPrintService);
+
+  readonly isAdmin = this.auth.isAdmin();
+  readonly user = this.auth.getUser();
+  readonly isAndroid = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
+
+  tab: SettingsTab = 'printer';
+
+  /* ══════════════ printer (this device) ══════════════ */
+  readonly methods: { key: PrintMethod; title: string; text: string }[] = [
+    { key: 'bridge',  title: 'Print Bridge (Windows / Mac PC)', text: 'Best quality: printer font, auto-cut, cash drawer, no dialog. Free, runs on this PC.' },
+    { key: 'rawbt',   title: 'RawBT (Android tablet / phone)',  text: 'Free RawBT app sends the receipt to a Bluetooth, USB or Wi-Fi printer.' },
+    { key: 'browser', title: 'Browser print dialog',            text: 'Works everywhere with any printer driver. Add --kiosk-printing to skip the dialog.' },
+    { key: 'none',    title: 'Do not print on this device',     text: 'For the owner’s phone or a back-office laptop.' },
+  ];
+  readonly columnOptions = [
+    { value: 32, label: '32 — 58 mm paper' },
+    { value: 42, label: '42 — 80 mm, small font printers' },
+    { value: 48, label: '48 — 80 mm paper (most printers)' },
+  ];
+
+  s: PrinterSettings = this.copy(this.store.value);
+  targetType: BridgeTarget['type'] = 'system';
+  targetName = '';
+  targetHost = '';
+  targetPort = 9100;
+
+  bridgeState: BridgeState = 'unknown';
+  bridgeInfo = '';
+  bridgePrinterList: BridgePrinter[] = [];
+  loadingPrinters = false;
+  testing = false;
+
+  /* ══════════════ receipt (shop) ══════════════ */
+  shop: Shop | null = null;
+  shopForm: Required<ShopUpdate> = this.blankShop();
+  shopLoading = false;
+  shopSaving = false;
+  shopError = '';
+
+  /* ══════════════ account ══════════════ */
+  currentPassword = '';
+  newPassword = '';
+  confirmPassword = '';
+  showPasswords = false;
+  passwordSaving = false;
+  passwordError = '';
+
+  ngOnInit() {
+    this.readTarget(this.s.target);
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(q => {
+      const t = q.get('tab') as SettingsTab | null;
+      this.openTab(t && TABS.includes(t) ? t : 'printer', false);
+    });
+  }
+
+  setTab(t: SettingsTab) {
+    this.openTab(t, true);
+  }
+
+  private openTab(t: SettingsTab, updateUrl: boolean) {
+    if (t === 'receipt' && !this.isAdmin) t = 'printer';
+    this.tab = t;
+    if (t === 'receipt' && !this.shop && !this.shopLoading) this.loadShop();
+    if (updateUrl) {
+      this.router.navigate([], { relativeTo: this.route, queryParams: { tab: t }, replaceUrl: true });
+    }
+  }
+
+  /* ══════════════ printer ══════════════ */
+  private copy(s: PrinterSettings): PrinterSettings {
+    return { ...s, target: { ...s.target } as BridgeTarget };
+  }
+
+  private readTarget(t: BridgeTarget) {
+    this.targetType = t.type;
+    if (t.type === 'network') { this.targetHost = t.host; this.targetPort = t.port; }
+    else { this.targetName = t.name; }
+  }
+
+  /** The settings as edited on screen (not saved yet). */
+  private composed(): PrinterSettings {
+    const target: BridgeTarget = this.targetType === 'network'
+      ? { type: 'network', host: this.targetHost.trim(), port: Number(this.targetPort) || 9100 }
+      : { type: 'system', name: this.targetName.trim() };
+    return { ...this.s, target };
+  }
+
+  get dirty(): boolean {
+    return JSON.stringify(this.composed()) !== JSON.stringify(this.store.value);
+  }
+
+  setMethod(m: PrintMethod) {
+    this.s.method = m;
+    if (m === 'bridge' && this.bridgeState === 'unknown') void this.checkBridge();
+  }
+
+  onPaperChange(width: number) {
+    const paper: PaperWidth = width === 80 ? 80 : 58;
+    this.s.paper = paper;
+    this.s.columns = DEFAULT_COLUMNS[paper];
+  }
+
+  savePrinter() {
+    const next = this.composed();
+    if (next.method === 'bridge' && next.target.type === 'network' && !next.target.host) {
+      this.toast.warn('Enter the printer’s IP address', 'e.g. 192.168.1.50 (printed on the printer’s self-test page).');
+      return;
+    }
+    this.store.save(next);
+    this.s = this.copy(this.store.value);
+    this.readTarget(this.s.target);
+    this.toast.success('Printer settings saved', 'Saved on this device only.');
+  }
+
+  resetPrinter() {
+    this.s = this.copy(defaultPrinterSettings());
+    this.readTarget(this.s.target);
+  }
+
+  async testPrint() {
+    if (this.testing) return;
+    this.testing = true;
+    try {
+      await this.receiptPrint.printTest(this.composed());
+      this.toast.success('Test sent to the printer', 'Check the paper: full width, sharp text and the cut.');
+    } catch (e) {
+      this.toast.error('Test print failed', apiErrorMessage(e, 'The printer did not answer.'));
+    } finally {
+      this.testing = false;
+    }
+  }
+
+  async checkBridge() {
+    this.bridgeState = 'checking';
+    this.bridgeInfo = '';
+    try {
+      const h = await this.receiptPrint.bridgeHealth(this.composed());
+      this.bridgeState = 'ok';
+      this.bridgeInfo = `Connected · version ${h.version || '?'} on ${h.platform || 'this PC'}`;
+      if (this.targetType === 'system') void this.listPrinters();
+    } catch (e) {
+      this.bridgeState = 'down';
+      this.bridgeInfo = apiErrorMessage(e, 'Print Bridge is not answering.');
+    }
+  }
+
+  async listPrinters() {
+    this.loadingPrinters = true;
+    try {
+      this.bridgePrinterList = await this.receiptPrint.bridgePrinters(this.composed());
+      if (!this.targetName && this.bridgePrinterList.length === 1) this.targetName = this.bridgePrinterList[0].name;
+    } catch (e) {
+      this.toast.error('Could not list printers', apiErrorMessage(e));
+    } finally {
+      this.loadingPrinters = false;
+    }
+  }
+
+  /* ══════════════ receipt (shop details) ══════════════ */
+  private blankShop(): Required<ShopUpdate> {
+    return { name: '', address: '', phone: '', gstin: '', fssai_no: '', receipt_title: '', receipt_footer: '', receipt_social: '' };
+  }
+
+  loadShop() {
+    this.shopLoading = true;
+    this.shopError = '';
+    this.shopApi.current().subscribe({
+      next: res => {
+        this.shopLoading = false;
+        this.shop = res.data;
+        const d = res.data;
+        this.shopForm = {
+          name: d.name || '', address: d.address || '', phone: d.phone || '', gstin: d.gstin || '',
+          fssai_no: d.fssai_no || '', receipt_title: d.receipt_title || '', receipt_footer: d.receipt_footer || '',
+          receipt_social: d.receipt_social || '',
+        };
+      },
+      error: err => {
+        this.shopLoading = false;
+        this.shopError = apiErrorMessage(err, 'Could not load the shop details.');
+      }
+    });
+  }
+
+  /** What the top and bottom of a receipt will say with the form as it is. */
+  get preview(): ReceiptShop {
+    return toReceiptShop({ ...this.shop, ...this.shopForm } as Partial<Shop>);
+  }
+
+  saveShop() {
+    const shop = this.shop;
+    if (!shop || this.shopSaving) return;
+    const f = this.shopForm;
+    if (!f.name.trim()) { this.shopError = 'The shop name is required.'; return; }
+    const body: ShopUpdate = {
+      name: f.name.trim(),
+      address: f.address?.trim() || null,
+      phone: f.phone?.trim() || null,
+      gstin: f.gstin?.trim().toUpperCase() || null,
+      fssai_no: f.fssai_no?.replace(/\s+/g, '') || null,
+      receipt_title: f.receipt_title?.trim() || null,
+      receipt_footer: f.receipt_footer?.trim() || null,
+      receipt_social: f.receipt_social?.trim() || null,
+    };
+    this.shopSaving = true;
+    this.shopError = '';
+    this.shopApi.update(shop.id, body).subscribe({
+      next: res => {
+        this.shopSaving = false;
+        this.shop = res.data;
+        this.profile.remember(res.data);
+        this.toast.success('Receipt details saved', 'New receipts use them straight away.');
+      },
+      error: err => {
+        this.shopSaving = false;
+        this.shopError = apiErrorMessage(err, 'Could not save.');
+      }
+    });
+  }
+
+  /* ══════════════ account ══════════════ */
+  get passwordProblem(): string {
+    if (!this.newPassword) return '';
+    if (this.newPassword.length < 8) return 'At least 8 characters.';
+    if (this.newPassword.length > 72) return 'At most 72 characters.';
+    if (this.newPassword === this.currentPassword) return 'Choose a password different from the current one.';
+    if (this.confirmPassword && this.confirmPassword !== this.newPassword) return 'The two new passwords do not match.';
+    return '';
+  }
+
+  get canChangePassword(): boolean {
+    return !!this.currentPassword && this.newPassword.length >= 8 && this.newPassword === this.confirmPassword
+      && !this.passwordProblem && !this.passwordSaving;
+  }
+
+  changePassword() {
+    if (!this.canChangePassword) return;
+    this.passwordSaving = true;
+    this.passwordError = '';
+    this.auth.changePassword(this.currentPassword, this.newPassword).subscribe({
+      next: res => {
+        this.passwordSaving = false;
+        if (res.accessToken) this.auth.updateToken(res.accessToken);
+        this.currentPassword = this.newPassword = this.confirmPassword = '';
+        this.toast.success('Password changed', 'Your other devices have been signed out.');
+      },
+      error: err => {
+        this.passwordSaving = false;
+        this.passwordError = apiErrorMessage(err, 'Could not change the password.');
+      }
+    });
+  }
+}

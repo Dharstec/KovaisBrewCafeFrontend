@@ -49,8 +49,9 @@
             : '₹' + c.discount_value + ' OFF' }}
         </div>
         <div class="cc-meta-row">
-          <span class="cc-meta" *ngIf="c.min_bill_amount">Min ₹{{ c.min_bill_amount }}</span>
-          <span class="cc-meta" *ngIf="c.max_discount">Max ₹{{ c.max_discount }}</span>
+          <span class="cc-meta" *ngIf="+c.min_bill_amount">Min ₹{{ +c.min_bill_amount }}</span>
+          <span class="cc-meta" *ngIf="+c.max_discount">Max ₹{{ +c.max_discount }}</span>
+          <span class="cc-meta" *ngIf="c.usage_limit">Used {{ c.used_count || 0 }}/{{ c.usage_limit }}</span>
           <span class="cc-meta" *ngIf="c.valid_to">
             Valid till {{ c.valid_to | date:'dd MMM yyyy' }}
           </span>

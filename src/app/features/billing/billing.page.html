@@ -60,19 +60,16 @@
 
       <div
         class="prod-card"
-        *ngFor="let p of filteredProducts"
-        [class.out-of-stock]="p.servings_possible !== null && availableServings(p) <= 0"
-        [class.stock-low-card]="p.servings_possible !== null && availableServings(p) > 0 && availableServings(p) <= 5"
-        [class.shortcut-match]="shortcutBuffer && p.shortcut_key?.toLowerCase().startsWith(shortcutBuffer.toLowerCase())"
+        *ngFor="let p of filteredProducts; trackBy: trackByProduct"
+        [class.sold-out]="!p.is_available"
+        [class.in-cart]="cartQty(p.id) > 0"
+        [class.shortcut-match]="shortcutBuffer && p.shortcut_key?.toLowerCase()?.startsWith(shortcutBuffer.toLowerCase())"
         [class.shortcut-exact]="shortcutBuffer && p.shortcut_key?.toLowerCase() === shortcutBuffer.toLowerCase()"
         (click)="addProduct(p)">
 
-        <!-- Stock badge -->
-        <ng-container *ngIf="p.servings_possible !== null">
-          <div class="stock-badge stock-out" *ngIf="availableServings(p) <= 0">Out of Stock</div>
-          <div class="stock-badge stock-low" *ngIf="availableServings(p) > 0 && availableServings(p) <= 5">~{{ availableServings(p) }} left</div>
-          <div class="stock-badge stock-ok"  *ngIf="availableServings(p) > 5">{{ availableServings(p) }} left</div>
-        </ng-container>
+        <!-- Sold out / in-cart badges -->
+        <div class="sold-badge" *ngIf="!p.is_available">Sold out</div>
+        <div class="qty-badge" *ngIf="p.is_available && cartQty(p.id) > 0">{{ cartQty(p.id) }}</div>
 
         <!-- Shortcut badge -->
         <div class="shortcut-badge" *ngIf="p.shortcut_key" title="Shift+{{ p.shortcut_key | uppercase }} then Enter to add">
@@ -82,7 +79,7 @@
         <!-- Image -->
         <div class="prod-img">
           <img
-            [src]="p.image_url"
+            [src]="p.image_url || 'assets/NoImage.webp'"
             loading="lazy"
             decoding="async"
             width="100" height="100"
@@ -98,10 +95,11 @@
           <div class="prod-price manual" *ngIf="p.is_manual_price">Custom Price</div>
         </div>
 
-        <!-- Add indicator + info icon -->
+        <!-- Sold-out switch + add indicator -->
         <div class="prod-footer">
-          <button class="info-btn" *ngIf="p.servings_possible !== null" (click)="showIngredients($event, p)" title="View ingredients">
-            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+          <button class="avail-btn" (click)="toggleSoldOut($event, p)"
+                  [title]="p.is_available ? 'Mark sold out' : 'Back on sale'">
+            {{ p.is_available ? 'Sold out?' : 'Back on sale' }}
           </button>
           <div class="prod-add">+</div>
         </div>
@@ -130,10 +128,29 @@
         <span class="cart-count" *ngIf="cart.length">
           {{ cart.length }} item{{ cart.length > 1 ? 's' : '' }}
         </span>
+        <span class="bill-tag" *ngIf="store.getBillId()">
+          Bill #{{ store.getBillId() }}<ng-container *ngIf="store.getTokenNo()"> · Token {{ store.getTokenNo() }}</ng-container>
+        </span>
       </div>
       <button class="clear-btn" *ngIf="cart.length" (click)="clearBill()" title="Clear cart">
         🗑 Clear
       </button>
+    </div>
+
+    <!-- ── Last completed bill: change due + reprint ── -->
+    <div class="last-bill" *ngIf="lastBill as lb">
+      <div class="lb-main">
+        <span class="lb-title">✓ Bill #{{ lb.id }}<ng-container *ngIf="lb.token_no"> · Token {{ lb.token_no }}</ng-container></span>
+        <span class="lb-sub">₹{{ lb.grand_total | number:'1.2-2' }} · {{ lb.payment_mode }}</span>
+      </div>
+      <div class="lb-change" *ngIf="lastChange > 0">
+        <span>Change</span>
+        <b>₹{{ lastChange | number:'1.2-2' }}</b>
+      </div>
+      <button class="lb-btn" (click)="reprintLast()" [disabled]="reprinting" title="Reprint (Ctrl+P)">
+        🖨 {{ reprinting ? '…' : 'Reprint' }}
+      </button>
+      <button class="lb-close" (click)="lastBill = null" title="Dismiss">✕</button>
     </div>
 
     <!-- ── Error Message ── -->
@@ -155,13 +172,19 @@
       <button class="backdate-clear" *ngIf="billDate" (click)="billDate=''">✕ Today</button>
     </div>
 
-    <!-- ── Customer & Payment ── -->
+    <!-- ── Order type, customer & payment ── -->
     <div class="order-meta">
+      <div class="order-type" role="group" aria-label="Order type">
+        <button [class.active]="orderType === 'DINE_IN'" (click)="setOrderType('DINE_IN')" title="Alt+D">🍽 Dine-in</button>
+        <button [class.active]="orderType === 'TAKEAWAY'" (click)="setOrderType('TAKEAWAY')" title="Alt+T">🥡 Takeaway</button>
+      </div>
+
       <div class="meta-field">
-        <label>👤 Customer Name</label>
+        <label>👤 Customer / Table</label>
         <input
           placeholder="Optional — e.g. Table 4"
           [(ngModel)]="customerName"
+          maxlength="100"
           autocomplete="off"
         />
       </div>
@@ -169,26 +192,19 @@
       <div class="meta-field">
         <label>
           💳 Payment Method <span class="required">*</span>
-          <span class="pay-shortcuts">Alt+C · Alt+U · Alt+X</span>
+          <span class="pay-shortcuts">Alt+C · U · K · X</span>
         </label>
-        <div class="pay-options">
-          <button
-            class="pay-btn"
-            [class.active]="paymentMethod === 'CASH' && !splitPayment"
-            (click)="setSplitPayment(false); paymentMethod = 'CASH'">
+        <div class="pay-options pay-options--4">
+          <button class="pay-btn" [class.active]="paymentMethod === 'CASH' && !splitPayment" (click)="selectPayment('CASH')">
             💵 Cash
           </button>
-          <button
-            class="pay-btn"
-            [class.active]="paymentMethod === 'UPI' && !splitPayment"
-            (click)="setSplitPayment(false); paymentMethod = 'UPI'">
+          <button class="pay-btn" [class.active]="paymentMethod === 'UPI' && !splitPayment" (click)="selectPayment('UPI')">
             📲 UPI
           </button>
-          <button
-            class="pay-btn pay-btn--split"
-            [class.active]="splitPayment"
-            (click)="setSplitPayment(!splitPayment)"
-            title="Split payment (Alt+X)">
+          <button class="pay-btn" [class.active]="paymentMethod === 'CARD' && !splitPayment" (click)="selectPayment('CARD')">
+            💳 Card
+          </button>
+          <button class="pay-btn pay-btn--split" [class.active]="splitPayment" (click)="setSplitPayment(!splitPayment)" title="Split payment (Alt+X)">
             ⚡ Split
           </button>
         </div>
@@ -197,28 +213,44 @@
         <div class="split-inputs" *ngIf="splitPayment">
           <div class="split-field">
             <label>💵 Cash</label>
-            <input
-              class="split-amount"
-              type="number" min="0"
-              [max]="finalTotal"
-              [(ngModel)]="splitCash"
-              (ngModelChange)="onSplitCashChange()"
-              placeholder="0" />
+            <input class="split-amount" type="number" min="0" [max]="finalTotal"
+                   [(ngModel)]="splitCash" (ngModelChange)="onSplitChange('cash')" placeholder="0" />
           </div>
-          <div class="split-sep">+</div>
           <div class="split-field">
             <label>📲 UPI</label>
-            <input
-              class="split-amount"
-              type="number" min="0"
-              [max]="finalTotal"
-              [(ngModel)]="splitUpi"
-              (ngModelChange)="onSplitUpiChange()"
-              placeholder="0" />
+            <input class="split-amount" type="number" min="0" [max]="finalTotal"
+                   [(ngModel)]="splitUpi" (ngModelChange)="onSplitChange('upi')" placeholder="0" />
+          </div>
+          <div class="split-field">
+            <label>💳 Card</label>
+            <input class="split-amount" type="number" min="0" [max]="finalTotal"
+                   [(ngModel)]="splitCard" (ngModelChange)="onSplitChange('card')" placeholder="0" />
           </div>
           <div class="split-status" [class.split-ok]="splitValid" [class.split-err]="!splitValid">
             <span *ngIf="splitValid">✓ Total matches</span>
-            <span *ngIf="!splitValid">Need ₹{{ (finalTotal - splitTotal) | number:'1.2-2' }} more</span>
+            <span *ngIf="!splitValid && splitParts < 2 && splitTotal === finalTotal">Enter amounts in at least two modes</span>
+            <span *ngIf="!splitValid && splitTotal < finalTotal">Need ₹{{ (finalTotal - splitTotal) | number:'1.2-2' }} more</span>
+            <span *ngIf="!splitValid && splitTotal > finalTotal">₹{{ (splitTotal - finalTotal) | number:'1.2-2' }} too much</span>
+          </div>
+        </div>
+
+        <!-- Cash received → change -->
+        <div class="tender" *ngIf="cashDue > 0 && cart.length">
+          <div class="tender-row">
+            <label for="tendered">Cash received</label>
+            <input id="tendered" class="tender-input" type="number" min="0" step="1"
+                   [(ngModel)]="cashTendered" placeholder="optional" />
+            <div class="tender-change" *ngIf="cashTendered && !tenderShort">
+              <span>Change</span><b>₹{{ changeDue | number:'1.2-2' }}</b>
+            </div>
+            <div class="tender-short" *ngIf="tenderShort">Short ₹{{ tenderShort | number:'1.2-2' }}</div>
+          </div>
+          <div class="tender-quick">
+            <button *ngFor="let v of tenderOptions; let first = first" (click)="setTendered(v)"
+                    [class.active]="cashTendered === v">
+              {{ first ? 'Exact' : '₹' + v }}
+            </button>
+            <button *ngIf="cashTendered" class="tender-clear" (click)="cashTendered = null">Clear</button>
           </div>
         </div>
       </div>
@@ -227,7 +259,7 @@
     <!-- ── Cart Items ── -->
     <div class="cart-items" *ngIf="cart.length; else emptyCart">
       <div class="cart-item" [class.cart-item--addon]="i.is_addon"
-           *ngFor="let i of cart; let idx = index; trackBy: trackByProductId">
+           *ngFor="let i of cart; let idx = index; trackBy: trackByLine">
 
         <div class="ci-top">
           <div class="ci-name">
@@ -249,26 +281,18 @@
               *ngIf="i.is_manual_price"
               class="ci-price-input"
               type="number"
-              [ngModel]="i.price"
-              (ngModelChange)="updateManualPrice(i, $event)"
+              min="0"
+              [ngModel]="i.price || null"
+              (ngModelChange)="updateManualPrice(idx, $event)"
               placeholder="Enter price"
             />
           </div>
 
           <!-- Qty Controls -->
           <div class="ci-qty">
-            <button
-              class="qty-btn minus"
-              (click)="$event.stopPropagation(); store.update(i.productId, i.qty - 1, idx)">
-              −
-            </button>
+            <button class="qty-btn minus" (click)="$event.stopPropagation(); changeQty(idx, -1)">−</button>
             <span class="qty-val">{{ i.qty }}</span>
-            <button
-              class="qty-btn plus"
-              (click)="$event.stopPropagation(); store.update(i.productId, i.qty + 1, idx)"
-              [disabled]="i.is_manual_price">
-              +
-            </button>
+            <button class="qty-btn plus" (click)="$event.stopPropagation(); changeQty(idx, 1)" [disabled]="i.is_manual_price">+</button>
           </div>
 
         </div>
@@ -292,8 +316,8 @@
         <span>₹ {{ subtotal | number:'1.2-2' }}</span>
       </div>
 
-      <!-- Coupon — only after payment method selected -->
-      <div class="coupon-section" *ngIf="paymentMethod || splitPayment">
+      <!-- Coupon -->
+      <div class="coupon-section" *ngIf="cart.length">
         <div class="coupon-input-row">
           <div class="coupon-field">
             <span class="coupon-icon">🎟</span>
@@ -304,15 +328,15 @@
               (keyup.enter)="!couponApplied && applyCoupon()"
             />
           </div>
-          <button class="coupon-btn apply" *ngIf="!couponApplied" (click)="applyCoupon()">
-            Apply
+          <button class="coupon-btn apply" *ngIf="!couponApplied" (click)="applyCoupon()" [disabled]="couponChecking">
+            {{ couponChecking ? '…' : 'Apply' }}
           </button>
           <button class="coupon-btn remove" *ngIf="couponApplied" (click)="removeCoupon()">
             Remove
           </button>
         </div>
         <div class="coupon-success" *ngIf="couponApplied">
-          ✅ Coupon applied — ₹{{ couponDiscount }} off
+          ✅ {{ couponCode }} — {{ couponInfo }}
         </div>
         <div class="total-row discount" *ngIf="couponApplied">
           <span>Coupon Discount</span>
@@ -334,135 +358,39 @@
       <button
         class="action-btn save"
         (click)="savePending()"
-        [disabled]="isSaving || isChecking || !cart.length">
-        <span class="btn-spinner" *ngIf="isSaving || isChecking"></span>
-        <span *ngIf="!isSaving && !isChecking">💾 Save Pending</span>
-        <span *ngIf="isChecking && !isSaving">Checking stock…</span>
+        [disabled]="isSaving || isCompleting || !cart.length"
+        title="Hold this bill (Ctrl+S)">
+        <span class="btn-spinner" *ngIf="isSaving"></span>
+        <span *ngIf="!isSaving">💾 Hold</span>
         <span *ngIf="isSaving">Saving…</span>
       </button>
 
       <button
         class="action-btn complete"
         *ngIf="cart.length"
-        [disabled]="(!paymentMethod && !splitPayment) || (splitPayment && !splitValid) || isCompleting || isChecking"
-        (click)="completeBill()">
-        <span class="btn-spinner" *ngIf="isCompleting || isChecking"></span>
-        <span *ngIf="!isCompleting && !isChecking">✅ Complete Bill</span>
-        <span *ngIf="isChecking && !isCompleting">Checking stock…</span>
+        [disabled]="!canComplete"
+        (click)="completeBill()"
+        title="Complete (Ctrl+Enter)">
+        <span class="btn-spinner" *ngIf="isCompleting"></span>
+        <span *ngIf="!isCompleting">✅ {{ printAfter && receiptPrint.enabled ? 'Complete & Print' : 'Complete Bill' }}</span>
         <span *ngIf="isCompleting">Completing…</span>
-      </button>
-
-      <!-- Test Print button — remove after confirming printer works -->
-      <button
-        class="action-btn"
-        *ngIf="printer.isAndroid()"
-        style="background:#607d8b"
-        (click)="printer.testPrint()">
-        🖨️ Test Print
       </button>
 
     </div>
 
-    <!-- Bill ID indicator -->
-    <div class="bill-id-badge" *ngIf="store.getBillId()">
-      Bill #{{ store.getBillId() }} — Pending
+    <!-- Printer status -->
+    <div class="print-status">
+      <label class="ps-toggle" *ngIf="receiptPrint.enabled">
+        <input type="checkbox" [checked]="printAfter" (change)="togglePrintAfter()" />
+        Print receipt
+      </label>
+      <a class="ps-link" routerLink="/settings" [queryParams]="{ tab: 'printer' }" title="Printer settings">
+        🖨 {{ printerLabel }}
+      </a>
     </div>
 
   </aside>
 
-</div>
-
-<!-- ══ INGREDIENT MODAL ══ -->
-<div class="ing-overlay" *ngIf="ingredientModal" (click)="closeIngredientModal()"></div>
-<div class="ing-modal" *ngIf="ingredientModal">
-  <div class="ing-head">
-    <div>
-      <div class="ing-title">{{ ingredientModal.product.name }}</div>
-      <div class="ing-sub">Ingredients &amp; Stock</div>
-    </div>
-    <button class="ing-close" (click)="closeIngredientModal()">
-      <svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
-    </button>
-  </div>
-
-  <div class="ing-loading" *ngIf="ingredientModal.loading">Loading…</div>
-
-  <div class="ing-body" *ngIf="!ingredientModal.loading">
-    <div class="ing-empty" *ngIf="ingredientModal.items.length === 0">No recipe ingredients found</div>
-    <div class="ing-row" *ngFor="let item of ingredientModal.items"
-         [class.ing-row-low]="item.servings_from_this !== null && +item.servings_from_this <= 5"
-         [class.ing-row-out]="item.servings_from_this !== null && +item.servings_from_this <= 0">
-      <div class="ing-name">{{ item.stock_item_name }}</div>
-      <div class="ing-right">
-        <span class="ing-uses">Uses {{ item.used_qty }} {{ item.unit_label || item.base_unit }}</span>
-        <span class="ing-stock"
-              [class.stock-ok]="item.current_qty > item.used_qty"
-              [class.stock-low]="item.current_qty > 0 && item.current_qty <= item.used_qty * 5"
-              [class.stock-zero]="item.current_qty <= 0">
-          {{ item.current_qty }} {{ item.unit_label || item.base_unit }} in stock
-        </span>
-      </div>
-    </div>
-
-    <div class="ing-summary" *ngIf="ingredientModal.items.length > 0">
-      <span *ngIf="ingredientModal.product.servings_possible > 0" class="sum-ok">
-        Can make ~{{ ingredientModal.product.servings_possible }} servings
-      </span>
-      <span *ngIf="ingredientModal.product.servings_possible <= 0" class="sum-out">
-        Out of stock — restock needed
-      </span>
-    </div>
-  </div>
-</div>
-
-<!-- ══ OUT-OF-STOCK MODAL ══ -->
-<div class="oos-overlay" *ngIf="outOfStockModal" (click)="closeOutOfStockModal()"></div>
-<div class="oos-modal" *ngIf="outOfStockModal">
-  <div class="oos-head">
-    <div>
-      <div class="oos-title">⚠️ Cannot save — out of stock</div>
-      <div class="oos-sub">Reduce quantities or restock before continuing.</div>
-    </div>
-    <button class="oos-close" (click)="closeOutOfStockModal()" aria-label="Close">
-      <svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
-    </button>
-  </div>
-
-  <div class="oos-body">
-    <div class="oos-product" *ngFor="let s of outOfStockModal.items">
-      <!-- Direct-stock product -->
-      <ng-container *ngIf="s.type === 'direct'">
-        <div class="oos-prod-head">
-          <span class="oos-prod-name">{{ s.product_name }}</span>
-          <span class="oos-prod-meta">
-            need {{ s.required }}{{ s.unit_label ? ' ' + s.unit_label : '' }}
-            · only <strong>{{ s.available }}</strong>{{ s.unit_label ? ' ' + s.unit_label : '' }} in stock
-          </span>
-        </div>
-      </ng-container>
-
-      <!-- Recipe product -->
-      <ng-container *ngIf="s.type === 'recipe'">
-        <div class="oos-prod-head">
-          <span class="oos-prod-name">{{ s.product_name }}</span>
-          <span class="oos-prod-meta">{{ s.required }} in cart — ingredients short:</span>
-        </div>
-        <ul class="oos-ing-list">
-          <li *ngFor="let ing of s.ingredients">
-            <span class="oos-ing-name">{{ ing.name }}</span>
-            <span class="oos-ing-meta">
-              need <strong>{{ ing.required }}</strong>{{ ing.unit_label ? ' ' + ing.unit_label : '' }}
-              · only <strong>{{ ing.available }}</strong>{{ ing.unit_label ? ' ' + ing.unit_label : '' }} left
-            </span>
-          </li>
-        </ul>
-      </ng-container>
-    </div>
-  </div>
-
-  <div class="oos-foot">
-    <button class="oos-btn" (click)="closeOutOfStockModal()">Close</button>
-  </div>
 </div>
 
 <!-- ══ ADD-ON SELECTION MODAL ══ -->
@@ -519,14 +447,20 @@
     <div class="sk-row"><kbd>Tab</kbd><span>Next category</span></div>
     <div class="sk-row"><kbd>Esc</kbd><span>Close modal / cancel</span></div>
 
+    <div class="sk-section-title">Order</div>
+    <div class="sk-row"><div class="sk-combo"><kbd>Alt</kbd><kbd>D</kbd></div><span>Dine-in</span></div>
+    <div class="sk-row"><div class="sk-combo"><kbd>Alt</kbd><kbd>T</kbd></div><span>Takeaway</span></div>
+
     <div class="sk-section-title">Payment</div>
-    <div class="sk-row"><div class="sk-combo"><kbd>Alt</kbd><kbd>C</kbd></div><span>Select Cash</span></div>
-    <div class="sk-row"><div class="sk-combo"><kbd>Alt</kbd><kbd>U</kbd></div><span>Select UPI</span></div>
-    <div class="sk-row"><div class="sk-combo"><kbd>Alt</kbd><kbd>X</kbd></div><span>Toggle Split payment</span></div>
+    <div class="sk-row"><div class="sk-combo"><kbd>Alt</kbd><kbd>C</kbd></div><span>Cash</span></div>
+    <div class="sk-row"><div class="sk-combo"><kbd>Alt</kbd><kbd>U</kbd></div><span>UPI</span></div>
+    <div class="sk-row"><div class="sk-combo"><kbd>Alt</kbd><kbd>K</kbd></div><span>Card</span></div>
+    <div class="sk-row"><div class="sk-combo"><kbd>Alt</kbd><kbd>X</kbd></div><span>Toggle split payment</span></div>
 
     <div class="sk-section-title">Bill Actions</div>
-    <div class="sk-row"><kbd>Ctrl</kbd><kbd>S</kbd><span>Save Pending</span></div>
-    <div class="sk-row"><kbd>Ctrl</kbd><kbd>↵</kbd><span>Complete Bill</span></div>
+    <div class="sk-row"><kbd>Ctrl</kbd><kbd>S</kbd><span>Hold (save pending)</span></div>
+    <div class="sk-row"><kbd>Ctrl</kbd><kbd>↵</kbd><span>Complete bill</span></div>
+    <div class="sk-row"><kbd>Ctrl</kbd><kbd>P</kbd><span>Reprint last bill</span></div>
     <div class="sk-row"><kbd>Del</kbd><span>Remove 1 from last item</span></div>
 
     <div class="sk-section-title">Product Quick-Add (Shift + code, then ↵)</div>
@@ -549,7 +483,7 @@
     </ng-container>
 
     <div class="sk-tip" *ngIf="shortcutProducts.length === 0">
-      💡 Go to <strong>Products → Edit</strong> and set a Shortcut Key (e.g. <kbd>S</kbd>, <kbd>SB</kbd>, <kbd>SR</kbd>), then press <kbd>⇧</kbd>+code then <kbd>↵</kbd> on the billing screen
+      💡 Go to <strong>Menu → Edit</strong> and set a Shortcut Key (e.g. <kbd>S</kbd>, <kbd>SB</kbd>, <kbd>SR</kbd>), then press <kbd>⇧</kbd>+code then <kbd>↵</kbd> on the billing screen
     </div>
 
   </div>

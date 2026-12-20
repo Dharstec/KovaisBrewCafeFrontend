@@ -8,12 +8,17 @@ import {
 import { routes } from './app.routes';
 import { catchError, throwError } from 'rxjs';
 import { provideCharts, withDefaultRegisterables } from 'ng2-charts';
+import { environment } from '../environments/environment';
+import { clearSession } from './core/api/auth.api';
 
 export const appConfig: ApplicationConfig = {
     providers: [
         provideRouter(routes),
         provideHttpClient(withInterceptors([
             (req, next) => {
+                // Only our own API gets the session headers.
+                if (!req.url.startsWith(environment.apiUrl)) return next(req);
+
                 const router = inject(Router);
                 let token: string | null = null;
                 let shopId: string | null = null;
@@ -29,17 +34,17 @@ export const appConfig: ApplicationConfig = {
                     ? req.clone({ setHeaders: headers })
                     : req;
                 return next(authReq).pipe(catchError((error: HttpErrorResponse) => {
-                    if (error.status === 401) {
-                        if (typeof window !== 'undefined') {
-                            localStorage.clear();
-                        }
+                    // A wrong password on the sign-in form is also a 401: that
+                    // one is shown on the form instead of ending a session.
+                    const isLogin = req.url.endsWith('/login');
+                    if (error.status === 401 && !isLogin) {
+                        if (typeof window !== 'undefined') clearSession();
                         router.navigate(['/login']);
                     }
                     return throwError(() => error);
                 }));
             },
         ])),
-        provideCharts(withDefaultRegisterables()) // ✅ REQUIRED
-
+        provideCharts(withDefaultRegisterables())
     ],
 };

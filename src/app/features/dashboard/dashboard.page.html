@@ -19,7 +19,7 @@
   </div>
 
   <!-- ══ SALES KPI ROW ══ -->
-  <ng-container *ngIf="isAdmin">
+  <ng-container *ngIf="canSeeSales">
     <div class="section-title">Sales Overview</div>
     <div class="kpi-row">
 
@@ -31,7 +31,7 @@
           </div>
         </div>
         <div class="kpi-value">{{ fmtCurrency(data.today_sales) }}</div>
-        <div class="kpi-sub">{{ data.today_bills }} bills completed</div>
+        <div class="kpi-sub">{{ data.today_bills }} bills · avg ₹{{ data.avg_bill | number:'1.0-0' }}</div>
       </div>
 
       <div class="kpi-card">
@@ -60,13 +60,36 @@
 
       <div class="kpi-card">
         <div class="kpi-top">
-          <span class="kpi-label">Bills Completed</span>
+          <span class="kpi-label">Card Sales</span>
           <div class="kpi-icon blue">
-            <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8"/></svg>
+            <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
           </div>
         </div>
-        <div class="kpi-value blue-val">{{ fmtNum(data.today_bills) }}</div>
-        <div class="kpi-sub">{{ isToday ? 'today' : 'selected date' }}</div>
+        <div class="kpi-value blue-val">{{ fmtCurrency(data.card_total) }}</div>
+        <div class="kpi-bar-wrap"><div class="kpi-bar blue-bar" [style.width.%]="cardPct"></div></div>
+        <div class="kpi-sub">{{ cardPct }}% of total</div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">Discounts</span>
+          <div class="kpi-icon amber">
+            <svg viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z"/><path d="M7 7h.01"/></svg>
+          </div>
+        </div>
+        <div class="kpi-value amber-val">{{ fmtCurrency(data.discount_total) }}</div>
+        <div class="kpi-sub">given on {{ isToday ? 'today' : 'this day' }}</div>
+      </div>
+
+      <div class="kpi-card clickable" [routerLink]="['/completed']">
+        <div class="kpi-top">
+          <span class="kpi-label">Voided Bills</span>
+          <div class="kpi-icon red">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M4.9 4.9l14.2 14.2"/></svg>
+          </div>
+        </div>
+        <div class="kpi-value red-val">{{ data.void_count }}</div>
+        <div class="kpi-sub">{{ data.void_total ? fmtCurrency(data.void_total) + ' not counted' : 'none' }}</div>
       </div>
 
       <div class="kpi-card clickable" [routerLink]="['/pending']">
@@ -84,7 +107,7 @@
   </ng-container>
 
   <!-- ══ CHARTS (Admin) ══ -->
-  <ng-container *ngIf="isAdmin">
+  <ng-container *ngIf="canSeeSales">
 
     <div class="section-title">Sales Analytics</div>
 
@@ -168,6 +191,14 @@
               <div class="pp-lbl">UPI</div>
             </div>
           </div>
+          <div class="pay-sep"></div>
+          <div class="pay-pill blue">
+            <div class="pp-dot blue-dot"></div>
+            <div>
+              <div class="pp-val">{{ fmtCurrency(data.card_total) }}</div>
+              <div class="pp-lbl">Card</div>
+            </div>
+          </div>
         </div>
 
         <div class="chart-area h280" *ngIf="hasPayData; else noPay">
@@ -186,7 +217,7 @@
   </ng-container>
 
   <!-- ══ SALES vs EXPENSES ══ -->
-  <ng-container *ngIf="isAdmin">
+  <ng-container *ngIf="canSeeSales">
     <div class="section-title">Sales vs Daily Expenses</div>
 
     <!-- KPI row: Total Spend + Net Profit -->
@@ -280,28 +311,28 @@
   </ng-container>
 
   <!-- ══ BUSINESS SNAPSHOT ══ -->
-  <ng-container *ngIf="isAdmin">
+  <ng-container *ngIf="canSeeSales">
     <div class="section-title">Business Snapshot</div>
     <div class="snap-grid">
-      <div class="snap-card"><div class="snap-icon blue">📦</div><div class="snap-val">{{ data.products }}</div><div class="snap-lbl">Products</div></div>
-      <div class="snap-card"><div class="snap-icon purple">🗂</div><div class="snap-val">{{ data.categories }}</div><div class="snap-lbl">Categories</div></div>
-      <div class="snap-card"><div class="snap-icon amber">👷</div><div class="snap-val">{{ data.employees }}</div><div class="snap-lbl">Employees</div></div>
-      <div class="snap-card clickable" [routerLink]="['/attendance']">
-        <div class="snap-icon green">✅</div>
-        <div class="snap-val green-text">{{ data.attendance.present }}</div>
-        <div class="snap-lbl">Present Today</div>
-        <div class="snap-pct">{{ attendancePct }}% attendance</div>
+      <div class="snap-card clickable" [routerLink]="['/products']"><div class="snap-icon blue">📦</div><div class="snap-val">{{ data.products }}</div><div class="snap-lbl">Menu items</div></div>
+      <div class="snap-card clickable" [routerLink]="['/products']">
+        <div class="snap-icon red">🚫</div>
+        <div class="snap-val" [class.red-text]="data.products_sold_out > 0">{{ data.products_sold_out }}</div>
+        <div class="snap-lbl">Sold out now</div>
+        <div class="snap-pct link-hint" *ngIf="data.products_sold_out">Put back on sale →</div>
       </div>
-      <div class="snap-card clickable" [routerLink]="['/attendance']">
-        <div class="snap-icon red">❌</div>
-        <div class="snap-val red-text">{{ data.attendance.absent }}</div>
-        <div class="snap-lbl">Absent Today</div>
+      <div class="snap-card"><div class="snap-icon purple">🗂</div><div class="snap-val">{{ data.categories }}</div><div class="snap-lbl">Categories</div></div>
+      <div class="snap-card clickable" [routerLink]="['/day-close']">
+        <div class="snap-icon green">🧾</div>
+        <div class="snap-val green-text">Z</div>
+        <div class="snap-lbl">Day close</div>
+        <div class="snap-pct link-hint">Count cash →</div>
       </div>
     </div>
   </ng-container>
 
   <!-- ══ RANGE REPORT ══ -->
-  <ng-container *ngIf="isAdmin">
+  <ng-container *ngIf="canSeeSales">
     <div class="section-title">Period Summary — Sales &amp; Expenses</div>
 
     <!-- Date range controls -->
@@ -341,6 +372,12 @@
         <div class="rk-label">UPI</div>
         <div class="rk-value sm">{{ fmtCurrency(rangeData.upi_total) }}</div>
         <div class="rk-sub">{{ rangeData.total_sales ? (rangeData.upi_total / rangeData.total_sales * 100 | number:'1.0-0') : 0 }}% of sales</div>
+      </div>
+      <div class="range-kpi blue-sm" *ngIf="rangeData.card_total">
+        <div class="rk-icon">💳</div>
+        <div class="rk-label">Card</div>
+        <div class="rk-value sm">{{ fmtCurrency(rangeData.card_total) }}</div>
+        <div class="rk-sub">{{ rangeData.total_sales ? (rangeData.card_total / rangeData.total_sales * 100 | number:'1.0-0') : 0 }}% of sales</div>
       </div>
       <div class="range-kpi red">
         <div class="rk-icon">🧾</div>
@@ -391,8 +428,33 @@
     </div>
   </ng-container>
 
+  <!-- ══ CASHIER: QUICK STATUS ══ -->
+  <ng-container *ngIf="!canSeeSales">
+    <div class="section-title">Counter</div>
+    <div class="snap-grid mb24">
+      <div class="snap-card clickable" [routerLink]="['/pending']">
+        <div class="snap-icon amber">⏳</div>
+        <div class="snap-val amber-text">{{ data.pending_bills }}</div>
+        <div class="snap-lbl">Held bills</div>
+        <div class="snap-pct link-hint">Open →</div>
+      </div>
+      <div class="snap-card clickable" [routerLink]="['/billing']">
+        <div class="snap-icon red">🚫</div>
+        <div class="snap-val" [class.red-text]="data.products_sold_out > 0">{{ data.products_sold_out }}</div>
+        <div class="snap-lbl">Sold out now</div>
+        <div class="snap-pct link-hint">Billing →</div>
+      </div>
+      <div class="snap-card clickable" [routerLink]="['/completed']">
+        <div class="snap-icon green">✅</div>
+        <div class="snap-val green-text">{{ data.today_bills }}</div>
+        <div class="snap-lbl">Bills completed</div>
+        <div class="snap-pct link-hint">Reprint →</div>
+      </div>
+    </div>
+  </ng-container>
+
   <!-- ══ CASHIER: ITEMS SOLD TODAY ══ -->
-  <ng-container *ngIf="!isAdmin">
+  <ng-container *ngIf="!canSeeSales">
     <div class="section-title">Items Sold — {{ isToday ? 'Today' : displayDate }}</div>
 
     <div class="chart-card mb24">
@@ -427,88 +489,5 @@
       </ng-template>
     </div>
   </ng-container>
-
-  <!-- ══ CASHIER: STOCK ALERTS ══ -->
-  <ng-container *ngIf="!isAdmin && stockAlerts && (stockAlerts.expiring_count > 0 || stockAlerts.low_stock_count > 0)">
-    <div class="section-title">Stock Alerts</div>
-
-    <!-- Expiring within 30 days -->
-    <ng-container *ngIf="stockAlerts.expiring_count > 0">
-      <div class="alert-card expiry-card">
-        <div class="alert-card-head">
-          <div class="alert-icon expiry-icon">⏰</div>
-          <div>
-            <h3>{{ stockAlerts.expiring_count }} item batch(es) expiring within 30 days</h3>
-            <p>Check stock and use before expiry date</p>
-          </div>
-        </div>
-        <div class="alert-table">
-          <div class="alert-row alert-header">
-            <span>Item</span>
-            <span>Qty</span>
-            <span>Expiry Date</span>
-            <span>Days Left</span>
-          </div>
-          <div class="alert-row" *ngFor="let e of stockAlerts.expiring"
-               [class.expired]="e.status === 'EXPIRED'"
-               [class.expiring-today]="e.status === 'EXPIRING_TODAY'"
-               [class.expiring-soon]="e.status === 'EXPIRING_SOON'">
-            <span class="ar-name">{{ e.item_name }}</span>
-            <span>{{ e.remaining_qty }} {{ e.unit }}</span>
-            <span>{{ fmtDate(e.expiry_date) }}</span>
-            <span class="ar-days" [class.red-days]="e.days_to_expiry <= 7" [class.orange-days]="e.days_to_expiry > 7">
-              {{ e.days_to_expiry < 0 ? 'Expired' : e.days_to_expiry + ' days' }}
-            </span>
-          </div>
-        </div>
-      </div>
-    </ng-container>
-
-    <!-- Low stock -->
-    <ng-container *ngIf="stockAlerts.low_stock_count > 0">
-      <div class="alert-card lowstock-card">
-        <div class="alert-card-head">
-          <div class="alert-icon lowstock-icon">📉</div>
-          <div>
-            <h3>{{ stockAlerts.low_stock_count }} item(s) running low</h3>
-            <p>Inform manager to reorder</p>
-          </div>
-        </div>
-        <div class="alert-table">
-          <div class="alert-row alert-header">
-            <span>Item</span>
-            <span>Current Qty</span>
-            <span>Minimum Qty</span>
-          </div>
-          <div class="alert-row" *ngFor="let s of stockAlerts.low_stock">
-            <span class="ar-name">{{ s.name }}</span>
-            <span class="red-days">{{ s.current_qty }} {{ s.base_unit }}</span>
-            <span>{{ s.min_qty }} {{ s.base_unit }}</span>
-          </div>
-        </div>
-        <div class="alert-footer">
-          <a routerLink="/stock" [queryParams]="{ filter: 'low' }" class="alert-link">View All Low Stock →</a>
-        </div>
-      </div>
-    </ng-container>
-  </ng-container>
-
-  <!-- ══ STOCK STATUS ══ -->
-  <div class="section-title">Stock Status</div>
-  <div class="snap-grid">
-    <div class="snap-card"><div class="snap-icon blue">🏪</div><div class="snap-val">{{ data.stock.total_items }}</div><div class="snap-lbl">Tracked Items</div></div>
-    <div class="snap-card clickable" [routerLink]="['/stock']" [queryParams]="{ filter: 'low' }">
-      <div class="snap-icon amber">⚠️</div>
-      <div class="snap-val amber-text">{{ data.stock.low_stock }}</div>
-      <div class="snap-lbl">Low Stock</div>
-      <div class="snap-pct link-hint">View →</div>
-    </div>
-    <div class="snap-card clickable" [routerLink]="['/stock']" [queryParams]="{ filter: 'out' }">
-      <div class="snap-icon red">🚫</div>
-      <div class="snap-val red-text">{{ data.stock.out_of_stock }}</div>
-      <div class="snap-lbl">Out of Stock</div>
-      <div class="snap-pct link-hint">View →</div>
-    </div>
-  </div>
 
 </div>

@@ -12,8 +12,7 @@ export function authGuard() {
     return true;
   }
 
-  router.navigate(['/login']);
-  return false;
+  return router.parseUrl('/login');
 }
 
 /* ---------- ADMIN GUARD ---------- */
@@ -25,7 +24,17 @@ export function adminGuard() {
     return true;
   }
 
-  router.navigate(['/dashboard']);
-  return false;
+  return router.parseUrl('/dashboard');
 }
 
+/* ---------- ADMIN OR MANAGER GUARD ---------- */
+export function managerGuard() {
+  const auth = inject(AuthApi);
+  const router = inject(Router);
+
+  if (auth.isManagerOrAdmin()) {
+    return true;
+  }
+
+  return router.parseUrl('/dashboard');
+}

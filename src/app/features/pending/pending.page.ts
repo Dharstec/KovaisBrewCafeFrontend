@@ -1,13 +1,17 @@
 import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { BillApi }      from '../../core/api/bill.api';
 import { BillingStore } from '../../core/state/billing.store';
 import { AuthApi }      from '../../core/api/auth.api';
+import { ToastService } from '../../core/services/toast.service';
+import { apiErrorMessage } from '../../core/api/api-error';
+import { Bill, ORDER_TYPE_LABEL } from '../../core/models/bill.model';
 
 @Component({
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, FormsModule],
   selector: 'app-pending-page',
   templateUrl: './pending.page.html',
   styleUrls: ['./pending.page.scss']
@@ -18,39 +22,70 @@ export class PendingPage implements OnInit {
   store  = inject(BillingStore);
   router = inject(Router);
   auth   = inject(AuthApi);
+  toast  = inject(ToastService);
 
-  bills: any[] = [];
-  isAdmin = this.auth.isAdmin();
+  readonly orderTypeLabel = ORDER_TYPE_LABEL;
+
+  bills: Bill[] = [];
+  loading = false;
+  canCancel = this.auth.isManagerOrAdmin();
+
+  /* cancel dialog */
+  cancelTarget: Bill | null = null;
+  cancelReason = '';
+  cancelling   = false;
+  cancelError  = '';
 
   ngOnInit() {
     this.loadBills();
   }
 
   loadBills() {
-    this.api.pending().subscribe(res => {
-      this.bills = res;
+    this.loading = true;
+    this.api.pending().subscribe({
+      next: res => { this.bills = res || []; this.loading = false; },
+      error: err => { this.loading = false; this.toast.error('Load failed', apiErrorMessage(err)); }
     });
   }
 
-  cancelBill(bill: any) {
-    if (!confirm('Cancel this bill?')) return;
-    this.api.cancel(bill.id).subscribe({
-      next:  () => this.loadBills(),
-      error: (err) => alert(err.error?.message || 'Failed to cancel bill')
+  askCancel(bill: Bill) {
+    this.cancelTarget = bill;
+    this.cancelReason = '';
+    this.cancelError  = '';
+  }
+
+  closeCancel() {
+    if (this.cancelling) return;
+    this.cancelTarget = null;
+  }
+
+  confirmCancel() {
+    const bill = this.cancelTarget;
+    if (!bill || this.cancelling) return;
+    const reason = this.cancelReason.trim();
+    if (reason.length < 3) { this.cancelError = 'Write why this bill is cancelled (at least 3 characters).'; return; }
+
+    this.cancelling = true;
+    this.api.cancel(bill.id, reason).subscribe({
+      next: () => {
+        this.cancelling = false;
+        this.cancelTarget = null;
+        this.toast.success('Bill cancelled', `Bill #${bill.id} — kept in reports with the reason`);
+        this.loadBills();
+      },
+      error: err => {
+        this.cancelling = false;
+        this.cancelError = apiErrorMessage(err, 'Failed to cancel bill');
+      }
     });
   }
 
-  edit(bill: any) {
-    this.store.load(
-      bill.items.map((i: any) => ({
-        productId: i.productId ?? i.productid,
-        name:      i.name,
-        price:     Number(i.price),
-        qty:       Number(i.qty)
-      })),
-      bill.id,
-      bill.customer_name
-    );
+  edit(bill: Bill) {
+    if (this.store.getItems().length && this.store.getBillId() !== bill.id &&
+        !confirm('The billing screen has another order in progress. Replace it with this held bill?')) {
+      return;
+    }
+    this.store.load(bill.items, bill.id, bill.customer_name, { orderType: bill.order_type, tokenNo: bill.token_no });
     this.router.navigate(['/billing']);
   }
 }

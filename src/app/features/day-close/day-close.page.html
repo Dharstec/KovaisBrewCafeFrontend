@@ -1,0 +1,186 @@
+<div class="ui-page dc-page">
+
+  <!-- ══ HEADER ══ -->
+  <div class="ui-page-head">
+    <div>
+      <h1>Day Close</h1>
+      <p>Count the cash drawer, match it with the system, and print the Z report.</p>
+    </div>
+    <div class="ui-actions">
+      <button class="btn btn-outline btn-sm" (click)="shiftDay(-1)" title="Previous day">‹</button>
+      <input class="ui-input date-input" type="date" [(ngModel)]="date" [max]="todayStr" (change)="onDateChange()" aria-label="Business date" />
+      <button class="btn btn-outline btn-sm" (click)="shiftDay(1)" [disabled]="isToday" title="Next day">›</button>
+      <button class="btn btn-outline" (click)="printZ()" [disabled]="!view || printing">
+        🖨 {{ printing ? 'Printing…' : (isClosed ? 'Print Z report' : 'Print X report') }}
+      </button>
+    </div>
+  </div>
+
+  <div class="ui-error" *ngIf="loadError">{{ loadError }} <button class="btn btn-ghost btn-sm" (click)="load()">Retry</button></div>
+  <div class="ui-empty" *ngIf="loading && !view">Loading…</div>
+
+  <ng-container *ngIf="view as v">
+
+    <!-- ══ STATUS ══ -->
+    <div class="dc-status dc-status--closed" *ngIf="v.closing as c">
+      <b>✓ Closed</b> by {{ c.closed_by_name || '—' }} at {{ (c.updated_at || c.closed_at) | date:'dd MMM, hh:mm a' }}.
+      <span *ngIf="v.can_close"> You can re-close it if the count changes.</span>
+      <span *ngIf="!v.can_close"> Only an admin or manager can re-close it.</span>
+    </div>
+    <div class="dc-status dc-status--warn" *ngIf="v.report.pending_count > 0">
+      ⚠ {{ v.report.pending_count }} held bill{{ v.report.pending_count === 1 ? ' is' : 's are' }} still open.
+      Complete or cancel {{ v.report.pending_count === 1 ? 'it' : 'them' }} before closing — held bills are not in these totals.
+      <a routerLink="/pending">Open held bills →</a>
+    </div>
+
+    <div class="dc-grid">
+
+      <!-- ══ Z REPORT ══ -->
+      <section class="dc-report">
+        <div class="ui-grid">
+          <div class="ui-stat ui-stat--brand">
+            <div class="ui-stat__label">Net sales</div>
+            <div class="ui-stat__value">₹{{ v.report.net | number:'1.0-2' }}</div>
+            <div class="ui-stat__sub">{{ v.report.bills }} bills · avg ₹{{ v.report.avg_bill | number:'1.0-0' }}</div>
+          </div>
+          <div class="ui-stat">
+            <div class="ui-stat__label">Cash</div>
+            <div class="ui-stat__value">₹{{ v.report.cash | number:'1.0-2' }}</div>
+          </div>
+          <div class="ui-stat">
+            <div class="ui-stat__label">UPI</div>
+            <div class="ui-stat__value">₹{{ v.report.upi | number:'1.0-2' }}</div>
+          </div>
+          <div class="ui-stat">
+            <div class="ui-stat__label">Card</div>
+            <div class="ui-stat__value">₹{{ v.report.card | number:'1.0-2' }}</div>
+          </div>
+          <div class="ui-stat">
+            <div class="ui-stat__label">Discounts</div>
+            <div class="ui-stat__value">₹{{ v.report.discounts | number:'1.0-2' }}</div>
+            <div class="ui-stat__sub">gross ₹{{ v.report.gross | number:'1.0-2' }}</div>
+          </div>
+          <div class="ui-stat" [class.ui-stat--bad]="v.report.void_count > 0">
+            <div class="ui-stat__label">Voids</div>
+            <div class="ui-stat__value">{{ v.report.void_count }}</div>
+            <div class="ui-stat__sub">₹{{ v.report.void_amount | number:'1.0-2' }} · {{ v.report.cancelled_count }} cancelled</div>
+          </div>
+        </div>
+
+        <div class="ui-card">
+          <h2>Bills</h2>
+          <div class="kv" *ngIf="v.report.bills; else noBills">
+            <div><span>Bill numbers</span><b>#{{ v.report.first_bill }} – #{{ v.report.last_bill }}</b></div>
+            <div><span>First – last bill</span><b>{{ v.report.first_at | date:'hh:mm a' }} – {{ v.report.last_at | date:'hh:mm a' }}</b></div>
+            <div *ngFor="let o of v.report.by_order_type">
+              <span>{{ orderLabel(o.order_type) }} ({{ o.bills }})</span><b>₹{{ o.amount | number:'1.2-2' }}</b>
+            </div>
+            <div><span>Coupon bills</span><b>{{ v.report.coupon_bills }}</b></div>
+          </div>
+          <ng-template #noBills><div class="ui-empty small">No completed bills on this day.</div></ng-template>
+        </div>
+
+        <div class="ui-card" *ngIf="v.report.top_items.length">
+          <h2>Top items</h2>
+          <table class="ui-table">
+            <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Amount</th></tr></thead>
+            <tbody>
+              <tr *ngFor="let i of v.report.top_items"><td>{{ i.name }}</td><td class="num">{{ i.qty }}</td><td class="num">₹{{ i.amount | number:'1.2-2' }}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ══ CASH COUNT ══ -->
+      <section class="ui-card dc-cash">
+        <h2>Cash drawer</h2>
+        <p>Expected cash = opening cash + cash sales − expenses paid from the drawer.</p>
+
+        <div class="ui-field">
+          <label class="ui-label" for="dc-open">Opening cash (float at start of day)</label>
+          <input id="dc-open" class="ui-input money" type="number" min="0" step="1" [(ngModel)]="openingCash" [disabled]="!v.can_close" />
+          <span class="ui-hint" *ngIf="v.previous_close as p">Counted at the last close ({{ p.date | date:'dd MMM' }}): ₹{{ p.counted_cash | number:'1.0-2' }}</span>
+        </div>
+
+        <div class="calc">
+          <div><span>Cash sales</span><b>+ ₹{{ v.cash.cash_sales | number:'1.2-2' }}</b></div>
+          <div><span>Expenses paid in cash</span><b>− ₹{{ v.cash.cash_expenses | number:'1.2-2' }}</b></div>
+          <div class="calc__total"><span>Expected in drawer</span><b>₹{{ expectedCash | number:'1.2-2' }}</b></div>
+        </div>
+
+        <div class="ui-field">
+          <div class="label-row">
+            <label class="ui-label" for="dc-count">Cash counted</label>
+            <button type="button" class="link-btn" (click)="showCounter = !showCounter" *ngIf="v.can_close">
+              {{ showCounter ? 'Hide note counter' : 'Count by notes' }}
+            </button>
+          </div>
+          <input id="dc-count" class="ui-input money big" type="number" min="0" step="1" [(ngModel)]="countedCash"
+                 placeholder="Count the drawer" [disabled]="!v.can_close" />
+        </div>
+
+        <div class="counter" *ngIf="showCounter">
+          <div class="counter__row" *ngFor="let d of denominations">
+            <span class="counter__note">₹{{ d }}</span>
+            <span>×</span>
+            <input class="ui-input" type="number" min="0" step="1" [(ngModel)]="counts[d]" [attr.aria-label]="'Number of ₹' + d" />
+            <b class="counter__sum">₹{{ d * (counts[d] || 0) | number:'1.0-0' }}</b>
+          </div>
+          <div class="counter__foot">
+            <span>Total <b>₹{{ counterTotal | number:'1.0-0' }}</b></span>
+            <button type="button" class="btn btn-outline btn-sm" (click)="useCounterTotal()">Use this total</button>
+          </div>
+        </div>
+
+        <div class="variance"
+             [class.variance--ok]="variance !== null && variance > -0.005 && variance < 0.005"
+             [class.variance--short]="variance !== null && variance <= -0.005"
+             [class.variance--over]="variance !== null && variance >= 0.005">
+          {{ varianceLabel }}
+        </div>
+
+        <div class="ui-field">
+          <label class="ui-label" for="dc-notes">Notes</label>
+          <textarea id="dc-notes" class="ui-input" rows="2" maxlength="1000" [(ngModel)]="notes" [disabled]="!v.can_close"
+                    placeholder="Needed if the drawer does not match"></textarea>
+        </div>
+
+        <div class="ui-error" *ngIf="saveError">{{ saveError }}</div>
+
+        <button class="btn btn-primary btn-lg close-btn" (click)="closeDay()" [disabled]="!canSubmit">
+          {{ saving ? 'Saving…' : (isClosed ? 'Re-close day' : 'Close day') }}
+        </button>
+        <p class="ui-hint" *ngIf="!v.can_close">This day is closed. Ask an admin or manager if it needs changing.</p>
+        <p class="ui-hint" *ngIf="v.can_close && receiptPrint.autoPrint">The Z report prints when you close.</p>
+      </section>
+    </div>
+  </ng-container>
+
+  <!-- ══ HISTORY ══ -->
+  <h3 class="sec-title">Last 60 days</h3>
+  <div class="ui-table-wrap">
+    <table class="ui-table">
+      <thead>
+        <tr>
+          <th>Date</th><th class="num">Sales</th><th class="num">Bills</th><th class="num">Expected cash</th>
+          <th class="num">Counted</th><th class="num">Difference</th><th>Closed by</th><th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let c of history; trackBy: trackByDate" class="clickable" (click)="openDay(c)" [class.current]="c.business_date === date">
+          <td>{{ c.business_date | date:'EEE, dd MMM' }}</td>
+          <td class="num">₹{{ c.total_sales | number:'1.2-2' }}</td>
+          <td class="num">{{ c.total_bills }}</td>
+          <td class="num">₹{{ c.expected_cash | number:'1.2-2' }}</td>
+          <td class="num">₹{{ c.counted_cash | number:'1.2-2' }}</td>
+          <td class="num" [class.neg]="c.variance < 0" [class.pos]="c.variance > 0">
+            {{ c.variance > 0 ? '+' : '' }}{{ c.variance | number:'1.2-2' }}
+          </td>
+          <td>{{ c.closed_by_name || '—' }}<div class="muted small">{{ (c.updated_at || c.closed_at) | date:'dd MMM, hh:mm a' }}</div></td>
+          <td class="notes">{{ c.notes || '' }}</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="ui-empty" *ngIf="!history.length">{{ historyLoading ? 'Loading…' : 'No days closed yet.' }}</div>
+  </div>
+</div>

@@ -397,6 +397,41 @@ $border: rgba(255,255,255,.06);
   }
 }
 
+/* Profile links: printer settings, change password */
+.pd-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: $text;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: 'Inter', system-ui, sans-serif;
+  cursor: pointer;
+  text-align: left;
+  transition: background .15s, color .15s;
+
+  svg {
+    width: 16px;
+    height: 16px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+  }
+
+  &:hover {
+    background: rgba(255,255,255,.06);
+    color: $accent-light;
+  }
+}
+
 /* Hamburger */
 .menu-btn {
   display: none;
@@ -626,32 +661,12 @@ $border: rgba(255,255,255,.06);
   }
 }
 
-/* ── Alert badge on Stock nav link ── */
-.alert-badge {
-  position: absolute;
-  top: -6px;
-  right: -8px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 4px;
-  background: #ef4444;
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  border-radius: 9px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-  pointer-events: none;
-}
-
 /* ═══════════════════════════════════════════════════════
    RESPONSIVE
    ═══════════════════════════════════════════════════════ */
 @media (max-width: 960px) {
   .nav-desktop      { display: none; }
-  .hr-dropdown-wrap { display: none; } /* hidden on mobile — HR links are in the drawer */
+  .hr-dropdown-wrap { display: none; } /* hidden on mobile — these links are in the drawer */
   .menu-btn         { display: flex; align-items: center; justify-content: center; }
   .nav-mobile       { display: flex; }
   .nav-overlay      { display: block; }

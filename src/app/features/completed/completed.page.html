@@ -3,12 +3,12 @@
   <!-- ══ HEADER ══ -->
   <div class="cmp-header">
     <div class="cmp-header__left">
-      <h1 class="cmp-header__title">Completed Bills</h1>
-      <p class="cmp-header__sub" *ngIf="isAdmin">View bills by date range</p>
-      <p class="cmp-header__sub" *ngIf="!isAdmin">Today's completed bills</p>
+      <h1 class="cmp-header__title">Bills</h1>
+      <p class="cmp-header__sub" *ngIf="isManager">Completed, void and cancelled bills — reprint, history, corrections</p>
+      <p class="cmp-header__sub" *ngIf="!isManager">Today's completed bills</p>
     </div>
 
-    <div class="cmp-header__pills" *ngIf="isAdmin">
+    <div class="cmp-header__pills" *ngIf="isManager">
       <div class="sum-pill sum-pill--cash">
         <span class="sum-pill__label">Cash</span>
         <span class="sum-pill__val">&#8377; {{ cashTotal | number:'1.2-2' }}</span>
@@ -17,66 +17,92 @@
         <span class="sum-pill__label">UPI</span>
         <span class="sum-pill__val">&#8377; {{ upiTotal | number:'1.2-2' }}</span>
       </div>
+      <div class="sum-pill sum-pill--card" *ngIf="cardTotal">
+        <span class="sum-pill__label">Card</span>
+        <span class="sum-pill__val">&#8377; {{ cardTotal | number:'1.2-2' }}</span>
+      </div>
       <div class="sum-pill sum-pill--total">
         <span class="sum-pill__label">Total</span>
         <span class="sum-pill__val">&#8377; {{ grandTotal | number:'1.2-2' }}</span>
       </div>
+      <div class="sum-pill sum-pill--void" *ngIf="voidCount">
+        <span class="sum-pill__label">Void ({{ voidCount }})</span>
+        <span class="sum-pill__val">&#8377; {{ voidTotal | number:'1.2-2' }}</span>
+      </div>
     </div>
   </div>
 
-  <!-- ══ DATE FILTER (ADMIN ONLY) ══ -->
-  <div class="date-filter" *ngIf="isAdmin">
-    <div class="date-wrap">
-      <svg class="date-wrap__icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-        <line x1="16" y1="2" x2="16" y2="6"/>
-        <line x1="8" y1="2" x2="8" y2="6"/>
-        <line x1="3" y1="10" x2="21" y2="10"/>
-      </svg>
-      <div class="date-wrap__field">
-        <label class="date-wrap__label">Start Date</label>
-        <input class="date-wrap__input" type="date" [(ngModel)]="startDate" />
-      </div>
-    </div>
+  <!-- ══ STATUS TABS (manager / admin) ══ -->
+  <div class="ui-tabs status-tabs" *ngIf="isManager">
+    <button [class.active]="status === 'COMPLETED'" (click)="setStatus('COMPLETED')">Completed</button>
+    <button [class.active]="status === 'VOID'" (click)="setStatus('VOID')">Void</button>
+    <button [class.active]="status === 'CANCELLED'" (click)="setStatus('CANCELLED')">Cancelled</button>
+    <button [class.active]="status === 'ALL'" (click)="setStatus('ALL')">All</button>
+  </div>
 
-    <div class="date-wrap">
-      <svg class="date-wrap__icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-        <line x1="16" y1="2" x2="16" y2="6"/>
-        <line x1="8" y1="2" x2="8" y2="6"/>
-        <line x1="3" y1="10" x2="21" y2="10"/>
-      </svg>
-      <div class="date-wrap__field">
-        <label class="date-wrap__label">End Date</label>
-        <input class="date-wrap__input" type="date" [(ngModel)]="endDate" />
+  <!-- ══ FILTERS ══ -->
+  <div class="date-filter">
+    <ng-container *ngIf="isManager">
+      <div class="date-wrap">
+        <svg class="date-wrap__icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+        </svg>
+        <div class="date-wrap__field">
+          <label class="date-wrap__label">From</label>
+          <input class="date-wrap__input" type="date" [(ngModel)]="startDate" [max]="todayStr" />
+        </div>
       </div>
-    </div>
 
-    <button class="btn-apply" (click)="applyDateFilter()">Apply Filter</button>
+      <div class="date-wrap">
+        <svg class="date-wrap__icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+        </svg>
+        <div class="date-wrap__field">
+          <label class="date-wrap__label">To</label>
+          <input class="date-wrap__input" type="date" [(ngModel)]="endDate" [max]="todayStr" />
+        </div>
+      </div>
+
+      <select class="filter-select" [(ngModel)]="paymentMode" (ngModelChange)="applyFilters()" aria-label="Payment mode">
+        <option value="">All payments</option>
+        <option value="CASH">Cash</option>
+        <option value="UPI">UPI</option>
+        <option value="CARD">Card</option>
+        <option value="SPLIT">Split</option>
+      </select>
+
+      <select class="filter-select" [(ngModel)]="orderType" (ngModelChange)="applyFilters()" aria-label="Order type">
+        <option value="">Dine-in &amp; takeaway</option>
+        <option value="DINE_IN">Dine-in</option>
+        <option value="TAKEAWAY">Takeaway</option>
+      </select>
+    </ng-container>
+
+    <input class="filter-search" type="search" [(ngModel)]="search" (input)="onSearchInput()"
+           placeholder="Search customer, bill # or token" aria-label="Search bills" />
+
+    <button class="btn-apply" (click)="applyFilters()" [disabled]="loading">{{ loading ? 'Loading…' : 'Apply' }}</button>
   </div>
 
   <!-- ══ SECTION TITLE ══ -->
   <div class="section-title">
     <span class="section-title__bar"></span>
-    <span class="section-title__text">Bills</span>
-    <label class="paper-switch"
-           title="Prints the bill upside down, so the cafe name starts right at the torn edge. The blank piece every tear-off printer leaves between bills goes below 'Thank you' instead.">
-      <input type="checkbox" [checked]="topEdge" (change)="setTopEdge($any($event.target).checked)">
-      <span class="paper-switch__track"><span class="paper-switch__dot"></span></span>
-      Name at top edge
-    </label>
+    <span class="section-title__text">{{ total }} bill{{ total === 1 ? '' : 's' }}</span>
   </div>
 
   <!-- ══ BILL GRID ══ -->
   <div class="bill-grid" *ngIf="bills.length; else empty">
 
-    <div class="bill-card" *ngFor="let b of bills">
+    <div class="bill-card" *ngFor="let b of bills" [class.bill-card--void]="b.status === 'VOID'" [class.bill-card--cancelled]="b.status === 'CANCELLED'">
 
       <!-- CARD TOP -->
       <div class="bc-top">
         <div class="bc-top__left">
-          <span class="bc-id">Bill #{{ b.id }}</span>
-          <span class="bc-date">{{ b.created_at | date:'dd MMM yyyy, hh:mm a' }}</span>
+          <span class="bc-id">
+            Bill #{{ b.id }}
+            <span class="bc-token" *ngIf="b.token_no">Token {{ b.token_no }}</span>
+          </span>
+          <span class="bc-date">{{ b.created_at | date:'dd MMM yyyy, hh:mm a' }} · {{ orderTypeLabel[b.order_type] || 'Dine-in' }}</span>
           <span class="bc-customer" *ngIf="b.customer_name">
             <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             {{ b.customer_name }}
@@ -85,15 +111,27 @@
 
         <div class="bc-top__right">
           <span class="bc-amount">&#8377; {{ b.grand_total | number:'1.2-2' }}</span>
-          <span class="pay-badge"
+          <span class="status-badge status-badge--void" *ngIf="b.status === 'VOID'">VOID</span>
+          <span class="status-badge status-badge--cancelled" *ngIf="b.status === 'CANCELLED'">CANCELLED</span>
+          <span class="pay-badge" *ngIf="b.payment_mode"
                 [class.pay-badge--cash]="b.payment_mode === 'CASH'"
-                [class.pay-badge--upi]="b.payment_mode === 'UPI'">
+                [class.pay-badge--upi]="b.payment_mode === 'UPI'"
+                [class.pay-badge--card]="b.payment_mode === 'CARD'"
+                [title]="payLabel(b)">
             {{ b.payment_mode }}
           </span>
-          <span class="discount-note" *ngIf="b.discount_amount > 0">
-            &#127991; -&#8377;{{ b.discount_amount }} off
+          <span class="discount-note" *ngIf="b.discount_amount">
+            &#127991; -&#8377;{{ b.discount_amount | number:'1.0-2' }}{{ b.coupon_code ? ' (' + b.coupon_code + ')' : '' }}
           </span>
         </div>
+      </div>
+
+      <!-- VOID / CANCEL REASON -->
+      <div class="bc-reason" *ngIf="b.status === 'VOID' || b.status === 'CANCELLED'">
+        <b>{{ b.status === 'VOID' ? 'Voided' : 'Cancelled' }}</b>
+        <ng-container *ngIf="b.cancelled_by_name"> by {{ b.cancelled_by_name }}</ng-container>
+        <ng-container *ngIf="b.cancelled_at"> · {{ b.cancelled_at | date:'dd MMM, hh:mm a' }}</ng-container>
+        <div class="bc-reason__text" *ngIf="b.cancel_reason">“{{ b.cancel_reason }}”</div>
       </div>
 
       <!-- ITEMS -->
@@ -104,26 +142,30 @@
         </div>
       </div>
 
+      <!-- META -->
+      <div class="bc-meta">
+        <span *ngIf="b.completed_by_name || b.created_by_name">👤 {{ b.completed_by_name || b.created_by_name }}</span>
+        <span *ngIf="b.print_count">🖨 printed {{ b.print_count }}×</span>
+        <span *ngIf="b.cash_tendered">💵 received ₹{{ b.cash_tendered | number:'1.0-2' }}</span>
+      </div>
+
       <!-- FOOTER -->
       <div class="bc-footer">
-        <button class="btn-print" (click)="printBill(b)">
+        <button class="btn-print" *ngIf="b.status !== 'CANCELLED'" [disabled]="printingId !== null" (click)="printBill(b)">
           <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-          Print Receipt
+          {{ printingId === b.id ? 'Printing…' : (b.print_count ? 'Reprint' : 'Print') }}
         </button>
-        <button
-          class="btn-edit-bill"
-          *ngIf="isAdmin"
-          (click)="openEdit(b)">
+        <button class="btn-history" (click)="openHistory(b)" title="Who did what">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          History
+        </button>
+        <button class="btn-edit-bill" *ngIf="isAdmin && b.status === 'COMPLETED'" (click)="openEdit(b)">
           <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-          Edit Bill
+          Edit
         </button>
-        <button
-          class="btn-delete-bill"
-          *ngIf="isAdmin"
-          [disabled]="deletingBillId === b.id"
-          (click)="deleteBill(b)">
-          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
-          {{ deletingBillId === b.id ? '…' : 'Delete' }}
+        <button class="btn-delete-bill" *ngIf="isManager && b.status === 'COMPLETED'" (click)="askVoid(b)">
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/></svg>
+          Void
         </button>
       </div>
 
@@ -134,7 +176,6 @@
   <!-- ══ PAGINATION ══ -->
   <div class="pagination" *ngIf="totalPages > 1">
     <button class="pagination__btn" (click)="prev()" [disabled]="page === 1">&#8249;</button>
-
     <button
       class="pagination__btn"
       *ngFor="let p of pages"
@@ -142,7 +183,6 @@
       [class.pagination__btn--active]="p === page">
       {{ p }}
     </button>
-
     <button class="pagination__btn" (click)="next()" [disabled]="page === totalPages">&#8250;</button>
   </div>
 
@@ -158,39 +198,103 @@
           <polyline points="10 9 9 9 8 9"/>
         </svg>
       </div>
-      <h3 class="empty-state__title">No bills found</h3>
-      <p class="empty-state__sub">Try changing the date range</p>
+      <h3 class="empty-state__title">{{ loading ? 'Loading…' : 'No bills found' }}</h3>
+      <p class="empty-state__sub" *ngIf="!loading">Try another date range or filter</p>
     </div>
   </ng-template>
 
 </div>
 
 <!-- ════════════════════════════════════
+     VOID WITH REASON (admin / manager)
+     ════════════════════════════════════ -->
+<div class="ui-modal-backdrop" *ngIf="voidTarget" (click)="closeVoid()"></div>
+<div class="ui-modal" *ngIf="voidTarget as t" role="dialog" aria-modal="true">
+  <div class="ui-modal__head">
+    <div>
+      <h3>Void Bill #{{ t.id }}?</h3>
+      <p>₹{{ t.grand_total | number:'1.2-2' }} · {{ t.payment_mode }}. A voided bill stops counting in sales and the cash total, but is never deleted — it stays under “Void” with your reason.</p>
+    </div>
+    <button class="ui-modal__close" (click)="closeVoid()" aria-label="Close">✕</button>
+  </div>
+  <div class="ui-modal__body">
+    <label class="ui-label" for="void-reason">Reason</label>
+    <textarea id="void-reason" class="ui-input" rows="3" maxlength="500" [(ngModel)]="voidReason"
+              placeholder="e.g. Customer returned the order / billed twice by mistake"></textarea>
+    <div class="ui-error" *ngIf="voidError">{{ voidError }}</div>
+  </div>
+  <div class="ui-modal__foot">
+    <button class="btn btn-outline" (click)="closeVoid()" [disabled]="voiding">Keep bill</button>
+    <button class="btn btn-danger" (click)="confirmVoid()" [disabled]="voiding">{{ voiding ? 'Voiding…' : 'Void bill' }}</button>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════
+     HISTORY (audit trail)
+     ════════════════════════════════════ -->
+<div class="ui-modal-backdrop" *ngIf="history" (click)="closeHistory()"></div>
+<div class="ui-modal" *ngIf="history as h" role="dialog" aria-modal="true">
+  <div class="ui-modal__head">
+    <div>
+      <h3>Bill #{{ h.bill.id }} — history</h3>
+      <p>Every change to this bill, with who made it and when.</p>
+    </div>
+    <button class="ui-modal__close" (click)="closeHistory()" aria-label="Close">✕</button>
+  </div>
+  <div class="ui-modal__body">
+    <div class="ui-empty" *ngIf="h.loading">Loading…</div>
+    <div class="ui-empty" *ngIf="!h.loading && !h.entries.length">No history recorded (bill made before history was kept).</div>
+    <ol class="audit-list" *ngIf="!h.loading && h.entries.length">
+      <li *ngFor="let e of h.entries" [class]="'audit-item audit-item--' + e.action.toLowerCase()">
+        <div class="audit-item__head">
+          <b>{{ auditLabel[e.action] || e.action }}</b>
+          <span>{{ e.created_at | date:'dd MMM yyyy, hh:mm:ss a' }}</span>
+        </div>
+        <div class="audit-item__who" *ngIf="e.user_name">by {{ e.user_name }}</div>
+        <div class="audit-item__reason" *ngIf="e.reason">“{{ e.reason }}”</div>
+      </li>
+    </ol>
+  </div>
+  <div class="ui-modal__foot">
+    <button class="btn btn-outline" (click)="closeHistory()">Close</button>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════
      EDIT BILL MODAL (admin only)
      ════════════════════════════════════ -->
 <div class="edit-overlay no-print" *ngIf="editModal" (click)="closeEdit()"></div>
-<div class="edit-modal no-print" *ngIf="editModal" (click)="$event.stopPropagation()">
+<div class="edit-modal no-print" *ngIf="editModal as m" (click)="$event.stopPropagation()">
 
   <!-- HEADER -->
   <div class="em-header">
     <div>
-      <div class="em-title">Edit Bill #{{ editModal.bill.id }}</div>
+      <div class="em-title">Edit Bill #{{ m.bill.id }}</div>
     </div>
     <button class="em-close" (click)="closeEdit()">
       <svg viewBox="0 0 24 24" width="18" height="18"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     </button>
   </div>
 
-  <!-- CUSTOMER NAME -->
-  <div class="em-field">
-    <label>Customer Name</label>
-    <input type="text" [(ngModel)]="editModal.customerName" placeholder="Optional" />
+  <!-- CUSTOMER / ORDER TYPE -->
+  <div class="em-row2">
+    <div class="em-field">
+      <label>Customer Name</label>
+      <input type="text" [(ngModel)]="m.customerName" placeholder="Optional" maxlength="100" />
+    </div>
+    <div class="em-field">
+      <label>Order type</label>
+      <select [(ngModel)]="m.orderType">
+        <option value="DINE_IN">Dine-in</option>
+        <option value="TAKEAWAY">Takeaway</option>
+      </select>
+    </div>
   </div>
 
   <!-- ITEMS LIST -->
   <div class="em-section-label">Items</div>
   <div class="em-items">
-    <div class="em-item" *ngFor="let item of editModal.items; let i = index">
+    <div class="em-item" *ngFor="let item of m.items; let i = index">
       <div class="em-item__info">
         <span class="em-item__name">{{ item.name }}</span>
         <span class="em-item__price">₹{{ item.price }} each</span>
@@ -206,102 +310,58 @@
       <div class="em-item__total">₹{{ item.price * item.qty | number:'1.2-2' }}</div>
     </div>
 
-    <div class="em-empty-items" *ngIf="!editModal.items.length">No items — add products below</div>
+    <div class="em-empty-items" *ngIf="!m.items.length">No items — add products below</div>
   </div>
 
   <!-- ADD PRODUCT -->
   <div class="em-add-row">
-    <select class="em-add-select" [(ngModel)]="editModal.addProductId">
+    <select class="em-add-select" [(ngModel)]="m.addProductId">
       <option [ngValue]="null">— Add product —</option>
       <option *ngFor="let p of allProducts" [ngValue]="p.id">{{ p.name }} (₹{{ p.price }})</option>
     </select>
-    <button class="em-add-btn" (click)="editAddProduct()" [disabled]="!editModal.addProductId">Add</button>
+    <button class="em-add-btn" (click)="editAddProduct()" [disabled]="!m.addProductId">Add</button>
+  </div>
+
+  <!-- PAYMENT -->
+  <div class="em-section-label">Paid by</div>
+  <div class="em-pay">
+    <button *ngFor="let mode of ['CASH', 'UPI', 'CARD', 'SPLIT']" [class.active]="m.paymentMode === mode"
+            (click)="m.paymentMode = $any(mode)">{{ mode }}</button>
+  </div>
+  <div class="em-split" *ngIf="m.paymentMode === 'SPLIT'">
+    <label>Cash <input type="number" min="0" [(ngModel)]="m.cash" /></label>
+    <label>UPI <input type="number" min="0" [(ngModel)]="m.upi" /></label>
+    <label>Card <input type="number" min="0" [(ngModel)]="m.card" /></label>
+    <span [class.em-split--ok]="editSplitOk" [class.em-split--bad]="!editSplitOk">
+      {{ editSplitOk ? '✓ adds up' : 'must add up to ₹' + (editTotal | number:'1.2-2') }}
+    </span>
   </div>
 
   <!-- TOTAL -->
+  <div class="em-total-row" *ngIf="editDiscount">
+    <span>Discount kept</span>
+    <span>− ₹ {{ editDiscount | number:'1.2-2' }}</span>
+  </div>
   <div class="em-total-row">
     <span>New Total</span>
     <span class="em-total-val">₹ {{ editTotal | number:'1.2-2' }}</span>
   </div>
 
+  <div class="em-field">
+    <label>Reason for the change</label>
+    <input type="text" [(ngModel)]="m.reason" placeholder="e.g. Wrong item billed" maxlength="500" />
+  </div>
+
   <!-- ERROR -->
-  <div class="em-error" *ngIf="editModal.error">⚠️ {{ editModal.error }}</div>
+  <div class="em-error" *ngIf="m.error">⚠️ {{ m.error }}</div>
 
   <!-- FOOTER -->
   <div class="em-footer">
-    <button class="em-btn em-btn--cancel" (click)="closeEdit()" [disabled]="editModal.saving">Cancel</button>
-    <button class="em-btn em-btn--save" (click)="saveEdit()" [disabled]="editModal.saving || !editModal.items.length">
-      <span *ngIf="editModal.saving">Saving…</span>
-      <span *ngIf="!editModal.saving">Save Changes</span>
+    <button class="em-btn em-btn--cancel" (click)="closeEdit()" [disabled]="m.saving">Cancel</button>
+    <button class="em-btn em-btn--save" (click)="saveEdit()" [disabled]="m.saving || !m.items.length">
+      <span *ngIf="m.saving">Saving…</span>
+      <span *ngIf="!m.saving">Save Changes</span>
     </button>
   </div>
 
-</div>
-
-<!-- ════════════════════════════════════
-     PRINT RECEIPT — 58 mm thermal (shown only when printing)
-     Every item stays on one line; long names end in "…".
-     ════════════════════════════════════ -->
-<div class="print-receipt-wrap" id="printArea" *ngIf="receipt as r">
-  <div class="rc" [class.rc--flip]="receiptFlip">
-
-    <!-- upside-down printing ends here: keeps the name clear of the tear edge -->
-    <div class="rc-guide rc-guide--top" aria-hidden="true"></div>
-
-    <div class="rc-head">
-      <svg class="rc-logo" viewBox="0 0 40 50" aria-hidden="true">
-        <path d="M16 10c-3-3 3-4.5 0-8M24 10c-3-3 3-4.5 0-8" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round"/>
-        <rect x="5" y="13" width="30" height="6" rx="2.5" fill="none" stroke="#000" stroke-width="2.4"/>
-        <path d="M8.6 19h22.8l-1.15 10H9.75z" fill="#000"/>
-        <path d="M7.5 19h25l-3 26q-.3 2.5-2.9 2.5H13.4q-2.6 0-2.9-2.5z" fill="none" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/>
-        <path d="M13.4 32.5l.6 11.5M17.8 32.5l.3 11.5M22.2 32.5l-.3 11.5M26.6 32.5l-.6 11.5" stroke="#000" stroke-width="1.8" stroke-linecap="round"/>
-      </svg>
-      <div class="rc-name">{{ shop.name }}</div>
-      <div class="rc-info" *ngIf="shop.address">{{ shop.address }}</div>
-      <div class="rc-info" *ngIf="shop.phone">Ph {{ shop.phone }}</div>
-      <div class="rc-info" *ngIf="shop.gstin">GSTIN {{ shop.gstin }}</div>
-    </div>
-
-    <div class="rc-meta">
-      <div class="rc-cut"><span>Bill No:</span><b>{{ r.billNo }}</b></div>
-      <div class="rc-r"><b>{{ r.date }}</b></div>
-      <div class="rc-cut"><span>Payment:</span><b>{{ r.payMode }}</b></div>
-      <div class="rc-r"><b>{{ r.time }}</b></div>
-      <div class="rc-cut rc-span" *ngIf="r.customer"><span>Customer:</span><b>{{ r.customer }}</b></div>
-    </div>
-
-    <table class="rc-items">
-      <colgroup><col><col class="rc-col-q"><col class="rc-col-a"></colgroup>
-      <thead><tr><th>Item</th><th class="rc-c">Qty</th><th class="rc-r">Amount</th></tr></thead>
-      <tbody>
-        <tr *ngFor="let l of r.lines">
-          <td class="rc-nm">{{ l.name }}</td>
-          <td class="rc-c">{{ l.qty }}</td>
-          <td class="rc-r">{{ l.amount | number:'1.2-2' }}</td>
-        </tr>
-      </tbody>
-    </table>
-
-    <div class="rc-sums">
-      <div><span>Sub Total ({{ r.qtyCount }} {{ r.qtyCount === 1 ? 'item' : 'items' }})</span><b>{{ r.subtotal | number:'1.2-2' }}</b></div>
-      <div *ngIf="r.discount"><span>{{ r.discountLabel }}</span><b>&minus;{{ r.discount | number:'1.2-2' }}</b></div>
-      <div *ngIf="r.extra"><span>Other charges</span><b>{{ r.extra | number:'1.2-2' }}</b></div>
-    </div>
-
-    <div class="rc-total"><span>TOTAL</span><b>&#8377;{{ r.total | number:'1.2-2' }}</b></div>
-
-    <div class="rc-sums rc-pay" *ngIf="r.payments.length">
-      <div *ngFor="let p of r.payments"><span>Paid by {{ p.label }}</span><b>&#8377;{{ p.amount | number:'1.2-2' }}</b></div>
-    </div>
-
-    <div class="rc-foot">
-      <div class="rc-saved" *ngIf="r.discount">You saved &#8377;{{ r.discount | number:'1.2-2' }} today</div>
-      <div class="rc-thanks">{{ shop.thanks }}</div>
-      <div class="rc-info" *ngIf="shop.social">Follow us {{ shop.social }}</div>
-    </div>
-
-    <!-- normal printing ends here: keeps the footer clear of the tear edge -->
-    <div class="rc-guide rc-guide--bottom" aria-hidden="true"></div>
-
-  </div>
 </div>

@@ -4,8 +4,19 @@ import { FormsModule } from '@angular/forms';
 import { BillApi } from '../../core/api/bill.api';
 import { ProductApi } from '../../core/api/product.api';
 import { AuthApi } from '../../core/api/auth.api';
+import { apiErrorMessage } from '../../core/api/api-error';
 import { ToastService } from '../../core/services/toast.service';
-import { PrinterService, ReceiptView } from '../../core/services/printer.service';
+import { ReceiptPrintService } from '../../core/services/receipt-print.service';
+import { Bill, BillAuditEntry, BillStatus, ORDER_TYPE_LABEL, OrderType, PaymentMode } from '../../core/models/bill.model';
+import { BillingProduct } from '../../core/models/product.model';
+import { localDateStr } from '../../core/utils/date';
+
+type ListStatus = BillStatus | 'ALL';
+
+const AUDIT_LABEL: Record<string, string> = {
+  CREATED: 'Held', UPDATED: 'Changed while held', COMPLETED: 'Completed', EDITED: 'Edited after completion',
+  VOIDED: 'Voided', CANCELLED: 'Cancelled', PRINTED: 'Receipt printed', REPRINTED: 'Receipt reprinted',
+};
 
 @Component({
   standalone: true,
@@ -16,81 +27,138 @@ import { PrinterService, ReceiptView } from '../../core/services/printer.service
 })
 export class CompletedPage implements OnInit {
 
-  auth       = inject(AuthApi);
-  toast      = inject(ToastService);
-  productApi = inject(ProductApi);
-  printer    = inject(PrinterService);
+  private api   = inject(BillApi);
+  auth          = inject(AuthApi);
+  toast         = inject(ToastService);
+  productApi    = inject(ProductApi);
+  receiptPrint  = inject(ReceiptPrintService);
 
-  bills: any[] = [];
+  readonly orderTypeLabel = ORDER_TYPE_LABEL;
+  readonly auditLabel = AUDIT_LABEL;
+
+  bills: Bill[] = [];
+  loading = false;
 
   /* ROLE */
-  isAdmin = this.auth.isAdmin();
+  isAdmin   = this.auth.isAdmin();
+  isManager = this.auth.isManagerOrAdmin();
 
-  /* DATE FILTER */
-  startDate = '';
-  endDate   = '';
+  /* FILTERS */
+  todayStr  = localDateStr();
+  startDate = this.todayStr;
+  endDate   = this.todayStr;
+  status: ListStatus = 'COMPLETED';
+  paymentMode: PaymentMode | '' = '';
+  orderType: OrderType | '' = '';
+  search = '';
+  private searchTimer: any = null;
 
   /* PAGINATION */
   page       = 1;
   limit      = 20;
+  total      = 0;
   totalPages = 1;
   pages: number[] = [];
 
   /* TOTALS */
-  cashTotal    = 0;
-  upiTotal     = 0;
-  grandTotal   = 0;
+  cashTotal  = 0;
+  upiTotal   = 0;
+  cardTotal  = 0;
+  grandTotal = 0;
+  voidTotal  = 0;
+  voidCount  = 0;
 
   /* PRINT */
-  receipt: ReceiptView | null = null;
-  receiptFlip = false;                          // this print goes upside down
-  shop    = this.printer.shop;
-  topEdge = this.printer.startAtTopEdge;        // "Name at top edge" switch
+  printingId: number | null = null;
 
-  /* EDIT MODAL */
+  /* VOID DIALOG */
+  voidTarget: Bill | null = null;
+  voidReason = '';
+  voiding    = false;
+  voidError  = '';
+
+  /* HISTORY DIALOG */
+  history: { bill: Bill; entries: BillAuditEntry[]; loading: boolean } | null = null;
+
+  /* EDIT DIALOG (admin) */
   editModal: {
-    bill: any;
-    items: { productId: number; name: string; price: number; qty: number }[];
+    bill: Bill;
+    items: { productId: number | null; name: string; price: number; qty: number }[];
     customerName: string;
+    orderType: OrderType;
+    paymentMode: PaymentMode;
+    cash: number;
+    upi: number;
+    card: number;
+    reason: string;
     saving: boolean;
     error: string;
     addProductId: number | null;
   } | null = null;
 
-  allProducts: any[] = [];
+  allProducts: BillingProduct[] = [];
   productsLoaded = false;
 
-  constructor(private api: BillApi) { }
-
   ngOnInit() {
-    const today = new Date().toISOString().split('T')[0];
-    this.startDate = today;
-    this.endDate   = today;
     this.loadBills();
   }
 
   loadBills() {
-    this.api.completed(
-      this.startDate,
-      this.endDate,
-      this.page,
-      this.limit
-    ).subscribe({
+    this.loading = true;
+    this.api.completed({
+      start_date: this.startDate,
+      end_date: this.endDate,
+      status: this.status,
+      payment_mode: this.paymentMode,
+      order_type: this.orderType,
+      search: this.search.trim(),
+      page: this.page,
+      limit: this.limit,
+    }).subscribe({
       next: res => {
-        this.bills        = res.data;
-        this.totalPages   = res.totalPages;
-        this.pages        = Array.from({ length: this.totalPages }, (_, i) => i + 1);
-        this.cashTotal    = Number(res.summary?.cash_total    || 0);
-        this.upiTotal     = Number(res.summary?.upi_total     || 0);
-        this.grandTotal   = Number(res.summary?.grand_total   || 0);
+        this.loading    = false;
+        this.bills      = res.data || [];
+        this.total      = res.total || 0;
+        this.totalPages = Math.max(1, res.totalPages || 1);
+        this.pages      = this.pageWindow();
+        this.cashTotal  = res.summary?.cash_total  || 0;
+        this.upiTotal   = res.summary?.upi_total   || 0;
+        this.cardTotal  = res.summary?.card_total  || 0;
+        this.grandTotal = res.summary?.grand_total || 0;
+        this.voidTotal  = res.summary?.void_total  || 0;
+        this.voidCount  = res.summary?.void_count  || 0;
       },
-      error: () => this.toast.error('Load failed', 'Could not fetch completed bills.')
+      error: err => {
+        this.loading = false;
+        this.toast.error('Load failed', apiErrorMessage(err, 'Could not fetch bills.'));
+      }
     });
   }
 
-  applyDateFilter() {
+  /** At most 7 page buttons around the current page. */
+  private pageWindow(): number[] {
+    const n = this.totalPages, cur = this.page;
+    const start = Math.max(1, Math.min(cur - 3, n - 6));
+    return Array.from({ length: Math.min(7, n) }, (_, i) => start + i);
+  }
+
+  applyFilters() {
+    if (this.startDate && this.endDate && this.startDate > this.endDate) {
+      this.toast.warn('Check the dates', 'The start date is after the end date.');
+      return;
+    }
     this.page = 1;
     this.loadBills();
+  }
+
+  setStatus(s: ListStatus) {
+    this.status = s;
+    this.applyFilters();
+  }
+
+  onSearchInput() {
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.applyFilters(), 350);
   }
 
   /* PAGINATION */
@@ -98,62 +166,102 @@ export class CompletedPage implements OnInit {
   next() { if (this.page < this.totalPages) { this.page++; this.loadBills(); } }
   prev() { if (this.page > 1)              { this.page--; this.loadBills(); } }
 
-  /* PRINT RECEIPT — 58 mm thermal, via the browser's print dialog */
-  printBill(bill: any) {
-    this.receipt = this.printer.toReceiptView({
-      id          : bill.id,
-      createdAt   : bill.created_at,
-      customerName: bill.customer_name,
-      paymentMode : bill.payment_mode,
-      cashAmount  : bill.cash_amount,
-      upiAmount   : bill.upi_amount,
-      couponCode  : bill.coupon_code,
-      items       : bill.items || [],
-      grandTotal  : bill.grand_total
-    });
-    this.receiptFlip = this.topEdge && this.receipt.lines.length <= this.printer.topEdgeMaxLines;
-    setTimeout(() => this.printer.printPage(), 100);
-  }
-
-  setTopEdge(on: boolean) {
-    this.topEdge = on;
-    this.printer.startAtTopEdge = on;
+  payLabel(b: Bill): string {
+    if (b.payment_mode !== 'SPLIT') return b.payment_mode || '—';
+    const parts = [
+      b.cash_amount ? `Cash ₹${b.cash_amount}` : '',
+      b.upi_amount ? `UPI ₹${b.upi_amount}` : '',
+      b.card_amount ? `Card ₹${b.card_amount}` : '',
+    ].filter(Boolean);
+    return parts.length ? `Split · ${parts.join(' + ')}` : 'Split';
   }
 
   /* ══════════════════════════════════════
-     DELETE BILL
+     PRINT / REPRINT (reprints say DUPLICATE)
   ══════════════════════════════════════ */
-  deletingBillId: number | null = null;
+  async printBill(bill: Bill) {
+    if (this.printingId) return;
+    if (!this.receiptPrint.enabled) {
+      this.toast.warn('Printing is off on this device', 'Turn it on under Settings → Printer.');
+      return;
+    }
+    this.printingId = bill.id;
+    try {
+      const res = await this.receiptPrint.printBill(bill);
+      if (res.duplicate) this.toast.info('Reprinted', `Bill #${bill.id} — marked DUPLICATE`);
+    } catch (e) {
+      this.toast.error('Print failed', apiErrorMessage(e, 'Could not print the receipt.'));
+    } finally {
+      this.printingId = null;
+    }
+  }
 
-  deleteBill(bill: any) {
-    if (!confirm(`Delete Bill #${bill.id}? This will restore stock and cannot be undone.`)) return;
-    this.deletingBillId = bill.id;
-    this.api.deleteCompleted(bill.id).subscribe({
+  /* ══════════════════════════════════════
+     VOID (admin / manager) — the bill stays on record
+  ══════════════════════════════════════ */
+  askVoid(bill: Bill) {
+    this.voidTarget = bill;
+    this.voidReason = '';
+    this.voidError  = '';
+  }
+
+  closeVoid() {
+    if (!this.voiding) this.voidTarget = null;
+  }
+
+  confirmVoid() {
+    const bill = this.voidTarget;
+    if (!bill || this.voiding) return;
+    const reason = this.voidReason.trim();
+    if (reason.length < 3) { this.voidError = 'Write why this bill is voided (at least 3 characters).'; return; }
+    this.voiding = true;
+    this.api.void(bill.id, reason).subscribe({
       next: () => {
-        this.toast.success('Bill deleted', `Bill #${bill.id} deleted and stock restored.`);
-        this.deletingBillId = null;
+        this.voiding = false;
+        this.voidTarget = null;
+        this.toast.success('Bill voided', `Bill #${bill.id} no longer counts in sales. It stays in Void for the audit.`);
         this.loadBills();
       },
-      error: (err) => {
-        this.toast.error('Delete failed', err.error?.msg || 'Could not delete bill.');
-        this.deletingBillId = null;
+      error: err => {
+        this.voiding = false;
+        this.voidError = apiErrorMessage(err, 'Could not void the bill');
       }
     });
   }
 
   /* ══════════════════════════════════════
-     EDIT MODAL
+     HISTORY (audit trail of one bill)
   ══════════════════════════════════════ */
-  openEdit(bill: any) {
+  openHistory(bill: Bill) {
+    this.history = { bill, entries: [], loading: true };
+    this.api.get(bill.id).subscribe({
+      next: res => {
+        if (this.history?.bill.id !== bill.id) return;
+        this.history = { bill: res, entries: res.audit || [], loading: false };
+      },
+      error: err => {
+        if (this.history) this.history.loading = false;
+        this.toast.error('Could not load history', apiErrorMessage(err));
+      }
+    });
+  }
+
+  closeHistory() { this.history = null; }
+
+  /* ══════════════════════════════════════
+     EDIT (admin) — corrections after completion
+  ══════════════════════════════════════ */
+  openEdit(bill: Bill) {
     this.editModal = {
       bill,
-      items: bill.items.map((i: any) => ({
-        productId: i.productId ?? i.productid,
-        name:      i.name,
-        price:     Number(i.price),
-        qty:       Number(i.qty)
-      })),
+      items: bill.items.map(i => ({ productId: i.productId, name: i.name, price: Number(i.price), qty: Number(i.qty) })),
       customerName: bill.customer_name || '',
+      orderType: bill.order_type || 'DINE_IN',
+      paymentMode: bill.payment_mode || 'CASH',
+      cash: bill.cash_amount || 0,
+      upi: bill.upi_amount || 0,
+      card: bill.card_amount || 0,
+      reason: '',
       saving: false,
       error: '',
       addProductId: null
@@ -161,13 +269,13 @@ export class CompletedPage implements OnInit {
 
     if (!this.productsLoaded) {
       this.productApi.getAllBilling().subscribe({
-        next: (res: any[]) => { this.allProducts = res; this.productsLoaded = true; },
+        next: res => { this.allProducts = res || []; this.productsLoaded = true; },
         error: () => {}
       });
     }
   }
 
-  closeEdit() { this.editModal = null; }
+  closeEdit() { if (!this.editModal?.saving) this.editModal = null; }
 
   editChangeQty(index: number, delta: number) {
     if (!this.editModal) return;
@@ -176,7 +284,7 @@ export class CompletedPage implements OnInit {
     if (newQty <= 0) {
       this.editModal.items.splice(index, 1);
     } else {
-      item.qty = newQty;
+      item.qty = Math.min(999, newQty);
     }
   }
 
@@ -198,33 +306,57 @@ export class CompletedPage implements OnInit {
     this.editModal.addProductId = null;
   }
 
-  get editTotal(): number {
+  get editSubtotal(): number {
     if (!this.editModal) return 0;
-    return this.editModal.items.reduce((s, i) => s + i.price * i.qty, 0);
+    return Math.round(this.editModal.items.reduce((s, i) => s + i.price * i.qty, 0) * 100) / 100;
+  }
+
+  /** The original discount is kept, but never more than the new subtotal. */
+  get editDiscount(): number {
+    const b = this.editModal?.bill;
+    if (!b) return 0;
+    return Math.min(Number(b.discount_amount || b.coupon_discount || 0), this.editSubtotal);
+  }
+
+  get editTotal(): number {
+    return Math.round((this.editSubtotal - this.editDiscount) * 100) / 100;
+  }
+
+  get editSplitOk(): boolean {
+    const m = this.editModal;
+    if (!m || m.paymentMode !== 'SPLIT') return true;
+    const parts = [m.cash, m.upi, m.card].map(v => Number(v) || 0);
+    const sum = Math.round(parts.reduce((s, v) => s + v, 0) * 100) / 100;
+    return parts.filter(v => v > 0).length >= 2 && Math.abs(sum - this.editTotal) < 0.01;
   }
 
   saveEdit() {
-    if (!this.editModal) return;
-    if (!this.editModal.items.length) {
-      this.editModal.error = 'Add at least one item';
-      return;
-    }
-    this.editModal.saving = true;
-    this.editModal.error  = '';
+    const m = this.editModal;
+    if (!m) return;
+    if (!m.items.length) { m.error = 'Add at least one item'; return; }
+    if (!this.editSplitOk) { m.error = `Split amounts must use two or more modes and add up to ₹${this.editTotal.toFixed(2)}`; return; }
+    m.saving = true;
+    m.error  = '';
 
-    this.api.editCompleted(this.editModal.bill.id, {
-      customer_name: this.editModal.customerName,
-      items: this.editModal.items
+    this.api.editCompleted(m.bill.id, {
+      customer_name: m.customerName,
+      items: m.items,
+      order_type: m.orderType,
+      reason: m.reason.trim() || undefined,
+      payment_mode: m.paymentMode,
+      cash_amount: m.paymentMode === 'SPLIT' ? Number(m.cash) || 0 : null,
+      upi_amount: m.paymentMode === 'SPLIT' ? Number(m.upi) || 0 : null,
+      card_amount: m.paymentMode === 'SPLIT' ? Number(m.card) || 0 : null,
     }).subscribe({
       next: () => {
-        this.toast.success('Bill updated', `Bill #${this.editModal!.bill.id} has been updated.`);
-        this.closeEdit();
+        this.toast.success('Bill updated', `Bill #${m.bill.id} has been updated.`);
+        this.editModal = null;
         this.loadBills();
       },
-      error: (err) => {
+      error: err => {
         if (this.editModal) {
           this.editModal.saving = false;
-          this.editModal.error  = err.error?.message || 'Update failed';
+          this.editModal.error  = apiErrorMessage(err, 'Update failed');
         }
       }
     });

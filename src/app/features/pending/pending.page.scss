@@ -347,3 +347,28 @@ $radius:  14px;
   }
 }
 
+
+.pnd-header__right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pnd-refresh {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1.5px solid #e2e8f0;
+  background: #fff;
+  color: #475569;
+  font-size: 18px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) { border-color: $accent; color: $accent; }
+  &:disabled { opacity: .5; }
+}
+
+.bc-token {
+  color: $accent;
+  font-weight: 800;
+}

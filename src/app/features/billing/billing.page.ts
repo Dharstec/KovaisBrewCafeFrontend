@@ -1,45 +1,78 @@
-import { Component, inject, OnInit, ViewChild, ElementRef, HostListener } from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, ViewChild, ElementRef, HostListener, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs'; // used by preflightStockOk
+import { RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
-import { BillingStore }      from '../../core/state/billing.store';
+import { BillingStore, CartLine } from '../../core/state/billing.store';
 import { ProductApi }        from '../../core/api/product.api';
-import { BillApi, StockShortfallEntry } from '../../core/api/bill.api';
-import { PrinterService }    from '../../core/services/printer.service';
+import { BillApi }           from '../../core/api/bill.api';
+import { CouponApi }         from '../../core/api/coupon.api';
 import { AuthApi }           from '../../core/api/auth.api';
+import { apiErrorCode, apiErrorMessage } from '../../core/api/api-error';
+import { ToastService }      from '../../core/services/toast.service';
+import { ReceiptPrintService } from '../../core/services/receipt-print.service';
+import { PrinterSettingsService } from '../../core/services/printer-settings.service';
+import { BillingProduct, ProductAddon } from '../../core/models/product.model';
+import { Bill, CheckoutRequest, OrderType, ORDER_TYPE_LABEL } from '../../core/models/bill.model';
+import { localDateStr } from '../../core/utils/date';
+
+type SingleMode = 'CASH' | 'UPI' | 'CARD';
+
+const PRINT_METHOD_LABEL: Record<string, string> = {
+  browser: 'Browser print', bridge: 'Print Bridge', rawbt: 'RawBT', none: 'Printing off'
+};
 
 @Component({
   standalone: true,
   selector: 'app-billing-page',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './billing.page.html',
   styleUrls: ['./billing.page.scss']
 })
-export class BillingPage implements OnInit {
+export class BillingPage implements OnInit, OnDestroy {
 
   /* ── deps ── */
-  store      = inject(BillingStore);
-  productApi = inject(ProductApi);
-  billApi    = inject(BillApi);
-  printer    = inject(PrinterService);
-  authApi    = inject(AuthApi);
+  store        = inject(BillingStore);
+  productApi   = inject(ProductApi);
+  billApi      = inject(BillApi);
+  couponApi    = inject(CouponApi);
+  authApi      = inject(AuthApi);
+  toast        = inject(ToastService);
+  receiptPrint = inject(ReceiptPrintService);
+  printerSettings = inject(PrinterSettingsService);
+  private destroyRef = inject(DestroyRef);
+
+  readonly orderTypeLabel = ORDER_TYPE_LABEL;
 
   /* ── catalogue ── */
-  products         : any[]   = [];
-  categories       : any[]   = [];
-  selectedCategory           = 'All';
-  searchText                 = '';
+  products         : BillingProduct[] = [];
+  categories       : { id: number; name: string }[] = [{ id: 0, name: 'All' }];
+  selectedCategory = 'All';
+  searchText       = '';
 
   /* ── order ── */
-  cart             : any[]   = [];
-  customerName               = '';
-  paymentMethod              = '';
+  cart          : CartLine[] = [];
+  customerName  = '';
+  orderType     : OrderType = 'DINE_IN';
+  paymentMethod : SingleMode | '' = '';
+
+  /* ── split payment ── */
+  splitPayment = false;
+  splitCash    = 0;
+  splitUpi     = 0;
+  splitCard    = 0;
+
+  /* ── cash received (for the change) ── */
+  cashTendered: number | null = null;
 
   /* ── coupon ── */
   couponCode     = '';
   couponDiscount = 0;
   couponApplied  = false;
+  couponInfo     = '';
+  couponChecking = false;
+  private couponTimer: any = null;
 
   /* ── ui state ── */
   errorMsg       = '';
@@ -47,34 +80,28 @@ export class BillingPage implements OnInit {
   isSaving       = false;
   isCompleting   = false;
   showCart       = false;
+  private msgTimer: any = null;
 
-  /* ── admin: backdated billing ── */
+  /* ── after a sale ── */
+  lastBill: Bill | null = null;
+  reprinting = false;
+  printAfter = this.receiptPrint.autoPrint;
+
+  /* ── roles ── */
   isAdmin  = false;
+  canManage = false;
+
+  /* ── admin: back-dated billing ── */
   billDate = '';
-  todayStr = new Date().toISOString().split('T')[0];
+  todayStr = localDateStr();
 
   /* ── add-on selection popup ── */
   addonModal: {
-    product: any;
-    addons:  any[];
+    product: BillingProduct;
+    addons:  ProductAddon[];
     selected: Set<number>;
     loading: boolean;
   } | null = null;
-
-  /* ── ingredient popup ── */
-  ingredientModal: { product: any; items: any[]; loading: boolean } | null = null;
-
-  /* ── out-of-stock pre-flight ── */
-  outOfStockModal: { items: StockShortfallEntry[] } | null = null;
-  isChecking = false;
-
-  /* ── split payment ── */
-  splitPayment = false;
-  splitCash    = 0;
-  splitUpi     = 0;
-
-  get splitTotal(): number { return +(this.splitCash + this.splitUpi).toFixed(2); }
-  get splitValid(): boolean { return Math.abs(this.splitTotal - this.finalTotal) < 0.01; }
 
   /* ── keyboard shortcuts ── */
   showShortcutsHelp = false;
@@ -90,79 +117,178 @@ export class BillingPage implements OnInit {
   }
 
   get finalTotal(): number {
-    const t = this.subtotal - this.couponDiscount;
+    const t = Math.round((this.subtotal - this.couponDiscount) * 100) / 100;
     return t > 0 ? t : 0;
   }
 
+  get splitTotal(): number { return +(this.splitCash + this.splitUpi + this.splitCard).toFixed(2); }
+  get splitParts(): number { return [this.splitCash, this.splitUpi, this.splitCard].filter(v => v > 0).length; }
+  get splitValid(): boolean { return Math.abs(this.splitTotal - this.finalTotal) < 0.01 && this.splitParts >= 2; }
+
+  get paymentChosen(): boolean { return this.splitPayment ? this.splitValid : !!this.paymentMethod; }
+
+  /** Cash the customer owes in notes and coins. */
+  get cashDue(): number {
+    if (this.splitPayment) return this.splitCash;
+    return this.paymentMethod === 'CASH' ? this.finalTotal : 0;
+  }
+
+  get changeDue(): number {
+    if (!this.cashTendered || this.cashTendered < this.cashDue) return 0;
+    return Math.round((this.cashTendered - this.cashDue) * 100) / 100;
+  }
+
+  get tenderShort(): number {
+    if (!this.cashTendered || !this.cashDue) return 0;
+    return this.cashTendered + 0.009 < this.cashDue ? Math.round((this.cashDue - this.cashTendered) * 100) / 100 : 0;
+  }
+
+  /** Quick buttons: the exact amount and the next round notes above it. */
+  get tenderOptions(): number[] {
+    const due = this.cashDue;
+    if (!due) return [];
+    const out = new Set<number>([due]);
+    for (const step of [50, 100, 500, 2000]) {
+      const v = Math.ceil(due / step) * step;
+      if (v > due) out.add(v);
+      if (out.size >= 4) break;
+    }
+    return [...out].slice(0, 4);
+  }
+
+  get manualPriceMissing(): CartLine | undefined {
+    return this.cart.find(l => l.is_manual_price && !(l.price > 0));
+  }
+
+  get canComplete(): boolean {
+    return this.cart.length > 0 && this.paymentChosen && !this.tenderShort && !this.isCompleting && !this.isSaving;
+  }
+
+  get printerLabel(): string {
+    const s = this.printerSettings.value;
+    return s.method === 'none' ? PRINT_METHOD_LABEL['none'] : `${PRINT_METHOD_LABEL[s.method]} · ${s.paper} mm`;
+  }
 
   /* ════════════════════════════════
      LIFECYCLE
   ════════════════════════════════ */
   ngOnInit() {
-    this.isAdmin = this.authApi.isAdmin();
+    this.isAdmin   = this.authApi.isAdmin();
+    this.canManage = this.authApi.isManagerOrAdmin();
 
     this.customerName = this.store.getCustomerName();
+    this.orderType    = this.store.getOrderType();
 
-    this.productApi.getAllBilling().subscribe({
-      next: (res: any[]) => { this.products = res; },
-      error: () => {}
-    });
-
-    this.store.cart$.subscribe(c => {
-      this.cart = c;
-      this.resetCoupon();
-    });
-
+    this.refreshProducts();
     this.loadCategories();
+
+    this.store.cart$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(c => {
+      this.cart = c;
+      this.onCartChanged();
+    });
+  }
+
+  ngOnDestroy() {
+    // Keep what was typed if the cashier steps away to another page.
+    this.store.setCustomerName(this.customerName);
+    this.store.setOrderType(this.orderType);
+    clearTimeout(this.couponTimer);
+    clearTimeout(this.shortcutTimer);
+    clearTimeout(this.msgTimer);
   }
 
   loadCategories() {
-    this.categories = [{ id: 0, name: 'All' }];
     this.productApi.getAllCategoriesBilling().subscribe({
-      next: (res: any) => {
-        this.categories = [{ id: 0, name: 'All' }, ...res.data];
-      },
+      next: res => { this.categories = [{ id: 0, name: 'All' }, ...(res?.data || [])]; },
       error: () => {}
     });
+  }
+
+  refreshProducts() {
+    this.productApi.getAllBilling().subscribe({
+      next: res => {
+        this.products = res || [];
+        this.store.markManualPrices(new Set(this.products.filter(p => p.is_manual_price).map(p => p.id)));
+      },
+      error: err => this.showError(apiErrorMessage(err, 'Could not load the menu'))
+    });
+  }
+
+  private onCartChanged() {
+    if (this.splitPayment) this.rebalanceSplit();
+    if (this.couponApplied) this.scheduleCouponCheck();
+    if (!this.cart.length) this.cashTendered = null;
   }
 
   /* ════════════════════════════════
      PRODUCT / FILTER
   ════════════════════════════════ */
-  get filteredProducts() {
+  get filteredProducts(): BillingProduct[] {
     let list = this.products;
     if (this.selectedCategory !== 'All') {
       list = list.filter(p => p.category === this.selectedCategory);
     }
     if (this.searchText.trim()) {
       const q = this.searchText.toLowerCase();
-      list = list.filter(p => p.name.toLowerCase().includes(q));
+      list = list.filter(p => p.name.toLowerCase().includes(q) || (p.shortcut_key || '').toLowerCase() === q);
     }
     return list;
   }
 
-  addProduct(product: any) {
-    const existing = this.cart.find(item => item.productId === product.id);
-    if (product.is_manual_price && existing) return;
+  addProduct(product: BillingProduct) {
+    if (!product.is_available) {
+      if (confirm(`${product.name} is marked SOLD OUT. Put it back on sale and add it?`)) {
+        this.setAvailability(product, true, () => this.addProduct(product));
+      }
+      return;
+    }
+    const existing = this.cart.find(item => item.productId === product.id && !item.is_addon);
+    if (product.is_manual_price && existing) {
+      this.showError(`${product.name} is already in the cart — change its price there`);
+      return;
+    }
 
     if (product.has_addons) {
       this.openAddonModal(product);
     } else {
-      this.store.add({ ...product, price: Number(product.price) });
-      if (window.innerWidth <= 900) this.showCart = true;
+      this.store.add(product);
+      this.afterAdd();
     }
   }
 
-  openAddonModal(product: any) {
+  private afterAdd() {
+    if (typeof window !== 'undefined' && window.innerWidth <= 900) this.showCart = true;
+  }
+
+  /** Sold out today / back on sale (any user at the till). */
+  toggleSoldOut(event: Event, product: BillingProduct) {
+    event.stopPropagation();
+    const next = !product.is_available;
+    if (!next && !confirm(`Mark ${product.name} as SOLD OUT for now?`)) return;
+    this.setAvailability(product, next);
+  }
+
+  private setAvailability(product: BillingProduct, available: boolean, then?: () => void) {
+    this.productApi.setAvailability(product.id, available).subscribe({
+      next: res => {
+        product.is_available = res.product.is_available;
+        this.toast.success(available ? 'Back on sale' : 'Marked sold out', product.name);
+        then?.();
+      },
+      error: err => this.showError(apiErrorMessage(err, 'Could not update the item'))
+    });
+  }
+
+  openAddonModal(product: BillingProduct) {
     this.addonModal = { product, addons: [], selected: new Set(), loading: true };
     this.productApi.getAddons(product.id).subscribe({
-      next: (addons: any[]) => {
+      next: addons => {
         if (!this.addonModal) return;
-        if (addons.length === 0) {
+        if (!addons.length) {
           // No add-ons → add directly without modal
           this.addonModal = null;
-          this.store.add({ ...product, price: Number(product.price) });
-          if (window.innerWidth <= 900) this.showCart = true;
+          this.store.add(product);
+          this.afterAdd();
         } else {
           this.addonModal.addons  = addons;
           this.addonModal.loading = false;
@@ -171,8 +297,8 @@ export class BillingPage implements OnInit {
       error: () => {
         // On error, add directly
         this.addonModal = null;
-        this.store.add({ ...product, price: Number(product.price) });
-        if (window.innerWidth <= 900) this.showCart = true;
+        this.store.add(product);
+        this.afterAdd();
       }
     });
   }
@@ -191,299 +317,316 @@ export class BillingPage implements OnInit {
     const { product, addons, selected } = this.addonModal;
     this.addonModal = null;
 
-    this.store.add({ ...product, price: Number(product.price) });
-
+    this.store.add(product);
     for (const a of addons) {
       if (selected.has(a.id)) {
         this.store.addAddonItem({ name: a.name, price: Number(a.price) });
       }
     }
-    if (window.innerWidth <= 900) this.showCart = true;
+    this.afterAdd();
   }
 
   skipAddons() {
     if (!this.addonModal) return;
     const product = this.addonModal.product;
     this.addonModal = null;
-    this.store.add({ ...product, price: Number(product.price) });
-    if (window.innerWidth <= 900) this.showCart = true;
+    this.store.add(product);
+    this.afterAdd();
   }
 
   closeAddonModal() { this.addonModal = null; }
 
   /* ════════════════════════════════
-     COUPON
+     CART LINES
+  ════════════════════════════════ */
+  changeQty(index: number, delta: number) {
+    const line = this.cart[index];
+    if (!line) return;
+    if (line.is_manual_price && delta > 0) return;
+    this.store.setQty(index, line.qty + delta);
+  }
+
+  updateManualPrice(index: number, value: any) {
+    const val = Math.round(Number(value) * 100) / 100;
+    if (!Number.isFinite(val) || val < 0) return;
+    this.store.setManualPrice(index, val);
+  }
+
+  setOrderType(type: OrderType) {
+    this.orderType = type;
+    this.store.setOrderType(type);
+  }
+
+  /* ════════════════════════════════
+     COUPON — checked against the cart, applied at completion
   ════════════════════════════════ */
   applyCoupon() {
-    const billId = this.store.getBillId();
-    if (!billId)             { this.showError('Save bill before applying coupon'); return; }
-    if (!this.couponCode.trim()) { this.showError('Enter coupon code'); return; }
+    const code = this.couponCode.trim().toUpperCase();
+    if (!code)            { this.showError('Enter coupon code'); return; }
+    if (!this.cart.length) { this.showError('Add items before applying a coupon'); return; }
 
-    const snapshot = JSON.parse(JSON.stringify(this.store.getItems()));
-    const items = snapshot.map((i: any) => ({
-      productId: i.productId != null ? Number(i.productId) : null,
-      name:      i.name,
-      price:     Number(i.price),
-      qty:       Number(i.qty)
-    }));
-
-    // Sync the current cart to the server first - otherwise the coupon
-    // gets validated against whatever total was last saved, not what's
-    // actually in the cart right now (e.g. items removed but not saved).
-    this.billApi.update(billId, { customer_name: this.customerName, items }).subscribe({
-      next: () => {
-        this.billApi.applyCoupon(billId, { coupon_code: this.couponCode }).subscribe({
-          next: (res: any) => { this.couponDiscount = Number(res.coupon_discount) || 0; this.couponApplied = true; },
-          error: (err)     => this.showError(err.error?.msg || 'Invalid coupon')
-        });
+    this.couponChecking = true;
+    this.couponApi.preview(code, this.subtotal).subscribe({
+      next: res => {
+        this.couponChecking = false;
+        this.couponCode     = res.code;
+        this.couponDiscount = Number(res.discount) || 0;
+        this.couponInfo     = res.description;
+        this.couponApplied  = true;
+        if (this.splitPayment) this.rebalanceSplit();
       },
-      error: (err) => this.showError(err?.error?.message || 'Failed to sync cart before applying coupon')
+      error: err => {
+        this.couponChecking = false;
+        this.showError(apiErrorMessage(err, 'Invalid coupon'));
+      }
     });
   }
 
-  removeCoupon() { this.resetCoupon(); }
+  removeCoupon() {
+    this.resetCoupon();
+    if (this.splitPayment) this.rebalanceSplit();
+  }
 
   resetCoupon() {
+    clearTimeout(this.couponTimer);
     this.couponCode     = '';
     this.couponDiscount = 0;
     this.couponApplied  = false;
+    this.couponInfo     = '';
+  }
+
+  /** The cart changed: work the discount out again for the new total. */
+  private scheduleCouponCheck() {
+    clearTimeout(this.couponTimer);
+    if (!this.cart.length) { this.resetCoupon(); return; }
+    this.couponTimer = setTimeout(() => {
+      const code = this.couponCode;
+      this.couponApi.preview(code, this.subtotal).subscribe({
+        next: res => {
+          if (!this.couponApplied || this.couponCode !== code) return;
+          this.couponDiscount = Number(res.discount) || 0;
+          if (this.splitPayment) this.rebalanceSplit();
+        },
+        error: err => {
+          if (!this.couponApplied || this.couponCode !== code) return;
+          this.resetCoupon();
+          if (this.splitPayment) this.rebalanceSplit();
+          this.showError(`Coupon removed: ${apiErrorMessage(err, 'it no longer applies')}`);
+        }
+      });
+    }, 350);
   }
 
   /* ════════════════════════════════
-     MANUAL PRICE
+     PAYMENT
   ════════════════════════════════ */
-  updateManualPrice(item: any, price: string) {
-    const val = Number(price);
-    if (!val || val <= 0) return;
-    this.store.updatePrice(item.productId, val);
+  selectPayment(mode: SingleMode) {
+    this.setSplitPayment(false);
+    this.paymentMethod = mode;
+    if (mode !== 'CASH') this.cashTendered = null;
   }
 
-  /* ════════════════════════════════
-     STOCK PRE-FLIGHT
-  ════════════════════════════════ */
-  /**
-   * Verify the cart against current stock before saving / completing.
-   * Returns `true` when it's safe to proceed.
-   * Opens the out-of-stock modal and returns `false` when any product or
-   * ingredient is short.
-   */
-  private async preflightStockOk(items: { productId: number; qty: number; name?: string }[]): Promise<boolean> {
-    if (!items.length) return true;
+  setSplitPayment(on: boolean) {
+    this.splitPayment = on;
+    this.splitCash = 0;
+    this.splitCard = 0;
+    this.splitUpi  = on ? this.finalTotal : 0;
+    if (on) this.paymentMethod = '';
+    this.cashTendered = null;
+  }
 
-    this.isChecking = true;
-    try {
-      const res = await firstValueFrom(this.billApi.checkStock(items));
-      if (!res?.ok && res?.shortfall?.length) {
-        this.outOfStockModal = { items: res.shortfall };
-        return false;
+  /** Keep the three parts adding up to the total: UPI takes up the rest. */
+  onSplitChange(field: 'cash' | 'upi' | 'card') {
+    const total = this.finalTotal;
+    const clamp = (v: number) => Math.min(Math.max(0, Math.round((Number(v) || 0) * 100) / 100), total);
+    this.splitCash = clamp(this.splitCash);
+    this.splitUpi  = clamp(this.splitUpi);
+    this.splitCard = clamp(this.splitCard);
+    if (field === 'upi') {
+      this.splitCash = Math.max(0, +(total - this.splitUpi - this.splitCard).toFixed(2));
+      if (this.splitCash + this.splitUpi + this.splitCard > total) this.splitCard = Math.max(0, +(total - this.splitUpi).toFixed(2));
+    } else {
+      this.splitUpi = Math.max(0, +(total - this.splitCash - this.splitCard).toFixed(2));
+      if (this.splitCash + this.splitUpi + this.splitCard > total + 0.001) {
+        // cash + card already exceed the total: trim the field not being typed in
+        if (field === 'cash') this.splitCard = Math.max(0, +(total - this.splitCash).toFixed(2));
+        else                  this.splitCash = Math.max(0, +(total - this.splitCard).toFixed(2));
       }
-      return true;
-    } catch (err) {
-      console.warn('Stock check failed, allowing save (server will re-validate)', err);
-      return true;
-    } finally {
-      this.isChecking = false;
     }
   }
 
-  closeOutOfStockModal() { this.outOfStockModal = null; }
+  private rebalanceSplit() {
+    this.onSplitChange('cash');
+  }
+
+  setTendered(amount: number) {
+    this.cashTendered = amount;
+  }
 
   /* ════════════════════════════════
-     SAVE PENDING
+     HOLD (SAVE PENDING)
   ════════════════════════════════ */
-  async savePending() {
-    const snapshot = JSON.parse(JSON.stringify(this.store.getItems()));
-    if (!snapshot.length) { this.showError('Add at least one item'); return; }
+  savePending() {
+    if (this.isSaving || this.isCompleting) return;
+    const items = this.store.linesForApi();
+    if (!items.length) { this.showError('Add at least one item'); return; }
+    const missing = this.manualPriceMissing;
+    if (missing) { this.showError(`Enter a price for ${missing.name}`); return; }
 
-    const checkItems = snapshot.map((i: any) => ({
-      productId: Number(i.productId),
-      qty:       Number(i.qty),
-      name:      i.name
-    }));
-    if (!(await this.preflightStockOk(checkItems))) return;
-
-    const payload = {
-      customer_name: this.customerName?.trim() || '',
-      items: snapshot.map((i: any) => ({
-        productId: i.productId != null ? Number(i.productId) : null,
-        name:      i.name,
-        price:     Number(i.price),
-        qty:       Number(i.qty)
-      })),
-      bill_date: this.billDate || null
-    };
-
+    const customer = this.customerName?.trim() || '';
     this.isSaving = true;
     const billId  = this.store.getBillId();
 
     if (billId) {
-      this.billApi.update(billId, payload).subscribe({
-        next: () => { this.isSaving = false; this.clearBill(); this.refreshProducts(); },
-        error: (err) => { this.isSaving = false; this.showError(err?.error?.message || 'Failed to update bill'); }
+      this.billApi.updateHold(billId, { customer_name: customer, items, order_type: this.orderType }).subscribe({
+        next: () => {
+          this.isSaving = false;
+          this.toast.success('Bill held', `Bill #${billId} updated in Pending`);
+          this.clearBill();
+        },
+        error: err => { this.isSaving = false; this.showError(apiErrorMessage(err, 'Failed to update bill')); }
       });
     } else {
-      this.billApi.create(payload).subscribe({
-        next: () => { this.isSaving = false; this.clearBill(); this.refreshProducts(); },
-        error: (err) => { this.isSaving = false; this.showError(err?.error?.message || 'Failed to create bill'); }
+      this.billApi.hold({ customer_name: customer, items, order_type: this.orderType, bill_date: this.billDate || null }).subscribe({
+        next: res => {
+          this.isSaving = false;
+          this.toast.success('Bill held', `Bill #${res.bill_id}${res.token_no ? ' · Token ' + res.token_no : ''} is in Pending`);
+          this.clearBill();
+        },
+        error: err => { this.isSaving = false; this.showError(apiErrorMessage(err, 'Failed to hold bill')); }
       });
     }
   }
 
   /* ════════════════════════════════
-     COMPLETE BILL
+     COMPLETE — one request: save + complete, safe to retry
   ════════════════════════════════ */
-  async completeBill() {
-    if (!this.paymentMethod && !this.splitPayment) {
-      this.showError('Select payment method');
-      return;
-    }
+  completeBill() {
+    if (this.isCompleting || this.isSaving) return;
+    if (!this.cart.length) { this.showError('Cart is empty'); return; }
+    const missing = this.manualPriceMissing;
+    if (missing) { this.showError(`Enter a price for ${missing.name}`); return; }
+    if (!this.splitPayment && !this.paymentMethod) { this.showError('Select payment method'); return; }
     if (this.splitPayment && !this.splitValid) {
-      this.showError(`Split amounts must equal ₹${this.finalTotal.toFixed(2)} (got ₹${this.splitTotal.toFixed(2)})`);
+      this.showError(this.splitParts < 2
+        ? 'A split payment needs amounts in at least two modes'
+        : `Split amounts must add up to ₹${this.finalTotal.toFixed(2)} (now ₹${this.splitTotal.toFixed(2)})`);
       return;
     }
+    if (this.tenderShort) { this.showError(`Cash received is ₹${this.tenderShort.toFixed(2)} short`); return; }
 
-    const snapshot = JSON.parse(JSON.stringify(this.store.getItems()));
-    if (!snapshot.length) { this.showError('Cart is empty'); return; }
-
-    const items = snapshot.map((i: any) => ({
-      productId: i.productId != null ? Number(i.productId) : null,
-      name:      i.name,
-      price:     Number(i.price),
-      qty:       Number(i.qty)
-    }));
-
-    if (!(await this.preflightStockOk(items.map((i: any) => ({ productId: i.productId, qty: i.qty, name: i.name }))))) return;
-
-    // Resolve effective payment fields
-    const paymentMode = this.splitPayment ? 'SPLIT' : this.paymentMethod;
-    const cashAmt = this.splitPayment ? this.splitCash : null;
-    const upiAmt  = this.splitPayment ? this.splitUpi  : null;
+    const expectedTotal = this.finalTotal;
+    const payload: CheckoutRequest = {
+      bill_id:       this.store.getBillId(),
+      local_id:      this.store.saleId(),
+      items:         this.store.linesForApi(),
+      customer_name: this.customerName?.trim() || '',
+      order_type:    this.orderType,
+      coupon_code:   this.couponApplied ? this.couponCode : null,
+      payment_mode:  this.splitPayment ? 'SPLIT' : (this.paymentMethod as SingleMode),
+      cash_amount:   this.splitPayment ? this.splitCash : null,
+      upi_amount:    this.splitPayment ? this.splitUpi  : null,
+      card_amount:   this.splitPayment ? this.splitCard : null,
+      cash_tendered: this.cashDue > 0 && this.cashTendered ? this.cashTendered : null,
+      bill_date:     this.isAdmin && this.billDate ? this.billDate : null,
+    };
 
     this.isCompleting = true;
-    const billId = this.store.getBillId();
-
-    /* No existing bill (fresh cart) — create, then complete */
-    if (!billId) {
-      this.billApi.create({
-        customer_name: this.customerName?.trim() || '',
-        items,
-        local_id:      crypto.randomUUID(),
-        bill_date:     this.billDate || null
-      }).subscribe({
-        next: (createRes: any) => {
-          const newBillId = createRes.bill_id;
-          this.billApi.complete(newBillId, {
-            customer_name:   this.customerName,
-            grand_total:     this.finalTotal,
-            payment_mode:    paymentMode,
-            cash_amount:     cashAmt,
-            upi_amount:      upiAmt,
-            discount_amount: this.couponDiscount || 0,
-            bill_date:       this.billDate || null
-          }).subscribe({
-            next: () => {
-              this.isCompleting = false;
-              this.printReceipt(newBillId, items, this.finalTotal, paymentMode, this.customerName, cashAmt, upiAmt);
-              this.clearBill();
-              this.refreshProducts();
-            },
-            error: () => { this.isCompleting = false; this.showError('Failed to complete bill'); }
-          });
-        },
-        error: () => { this.isCompleting = false; this.showError('Failed to complete bill'); }
-      });
-      return;
-    }
-
-    /* Existing pending bill — update items then complete */
-    this.billApi.update(billId, { customer_name: this.customerName, items }).subscribe({
-      next: () => {
-        this.billApi.complete(billId, {
-          customer_name:   this.customerName,
-          grand_total:     this.finalTotal,
-          payment_mode:    paymentMode,
-          cash_amount:     cashAmt,
-          upi_amount:      upiAmt,
-          discount_amount: this.couponDiscount || 0,
-          bill_date:       this.billDate || null
-        }).subscribe({
-          next:  () => {
-            this.isCompleting = false;
-            this.printReceipt(billId, items, this.finalTotal, paymentMode, this.customerName, cashAmt, upiAmt);
-            this.clearBill();
-            this.refreshProducts();
-          },
-          error: () => { this.isCompleting = false; this.showError('Failed to complete bill'); }
-        });
+    this.billApi.checkout(payload).subscribe({
+      next: res => {
+        this.isCompleting = false;
+        const bill = res.bill;
+        this.lastBill = bill;
+        if (res.replayed && Math.abs(bill.grand_total - expectedTotal) > 0.009) {
+          this.toast.warn('This sale had already gone through',
+            `Bill #${bill.id} was saved earlier for ₹${bill.grand_total.toFixed(2)}. Bill any extra items separately.`);
+        } else {
+          const change = this.lastChange;
+          this.toast.success(
+            `Bill #${bill.id} completed`,
+            `${bill.token_no ? 'Token ' + bill.token_no + ' · ' : ''}₹${bill.grand_total.toFixed(2)}${change ? ' · Change ₹' + change.toFixed(2) : ''}`);
+        }
+        this.clearBill();
+        this.refreshProducts();
+        if (this.printAfter && this.receiptPrint.enabled) void this.print(bill);
       },
-      error: () => { this.isCompleting = false; this.showError('Failed to update bill'); }
+      error: err => {
+        this.isCompleting = false;
+        const code = apiErrorCode(err);
+        if (code === 'PRICE_CHANGED') {
+          const changed = (err.error?.details?.items || []) as { productId: number; name: string; price: number }[];
+          this.store.applyPrices(changed);
+          this.refreshProducts();
+          this.showError(`${apiErrorMessage(err)}. The cart now has the current prices — check the total and complete again.`, 8000);
+        } else if (code === 'INVALID_COUPON') {
+          this.resetCoupon();
+          if (this.splitPayment) this.rebalanceSplit();
+          this.showError(`Coupon removed: ${apiErrorMessage(err)}`, 6000);
+        } else if (code === 'BILL_CLOSED') {
+          this.store.forgetBill();
+          this.showError(`${apiErrorMessage(err)}. Press Complete again to bill these items as a new bill.`, 8000);
+        } else if (err?.status === 0) {
+          this.showError('No connection. Press Complete again when the internet is back — the bill will not be charged twice.', 8000);
+        } else {
+          this.showError(apiErrorMessage(err, 'Could not complete the bill'), 6000);
+        }
+      }
     });
   }
 
   /* ════════════════════════════════
      PRINT
   ════════════════════════════════ */
-  printReceipt(
-    billId      : number,
-    items       : { name: string; price: number; qty: number }[],
-    grandTotal  : number,
-    paymentMode : string,
-    customerName: string,
-    cashAmt     : number | null = null,
-    upiAmt      : number | null = null
-  ) {
-    if (!this.printer.isAndroid()) return;  // only works on Android with RawBT
-    this.printer.printViaRawBT({
-      id          : billId,
-      createdAt   : this.billDate || new Date(),
-      customerName,
-      paymentMode,
-      cashAmount  : cashAmt,
-      upiAmount   : upiAmt,
-      couponCode  : this.couponDiscount > 0 ? this.couponCode : null,
-      items,
-      grandTotal
-    });
+  private async print(bill: Bill) {
+    try {
+      await this.receiptPrint.printBill(bill);
+    } catch (e) {
+      this.toast.error('Receipt not printed', `${apiErrorMessage(e, 'Printer problem')} Use Reprint when the printer is ready.`);
+    }
+  }
+
+  async reprintLast() {
+    if (!this.lastBill || this.reprinting) return;
+    if (!this.receiptPrint.enabled) {
+      this.toast.warn('Printing is off on this device', 'Turn it on under Settings → Printer.');
+      return;
+    }
+    this.reprinting = true;
+    try {
+      const res = await this.receiptPrint.printBill(this.lastBill);
+      if (res.duplicate) this.toast.info('Reprinted', `Bill #${this.lastBill.id} — marked DUPLICATE`);
+    } catch (e) {
+      this.toast.error('Receipt not printed', apiErrorMessage(e, 'Printer problem'));
+    } finally {
+      this.reprinting = false;
+    }
+  }
+
+  get lastChange(): number {
+    const b = this.lastBill;
+    if (!b || !b.cash_tendered) return 0;
+    const due = b.payment_mode === 'CASH' ? b.grand_total : (b.cash_amount || 0);
+    return Math.max(0, Math.round((b.cash_tendered - due) * 100) / 100);
+  }
+
+  togglePrintAfter() {
+    this.printAfter = !this.printAfter;
   }
 
   /* ════════════════════════════════
      HELPERS
   ════════════════════════════════ */
-  /* ════════════════════════════════
-     SPLIT PAYMENT
-  ════════════════════════════════ */
-  setSplitPayment(on: boolean) {
-    this.splitPayment = on;
-    if (on) {
-      this.paymentMethod = '';
-      this.splitCash     = 0;
-      this.splitUpi      = this.finalTotal;
-    } else {
-      this.splitCash = 0;
-      this.splitUpi  = 0;
-    }
-  }
-
-  onSplitCashChange() {
-    const cash = Math.min(Math.max(0, this.splitCash), this.finalTotal);
-    this.splitCash = +cash.toFixed(2);
-    this.splitUpi  = +(this.finalTotal - this.splitCash).toFixed(2);
-  }
-
-  onSplitUpiChange() {
-    const upi = Math.min(Math.max(0, this.splitUpi), this.finalTotal);
-    this.splitUpi  = +upi.toFixed(2);
-    this.splitCash = +(this.finalTotal - this.splitUpi).toFixed(2);
-  }
-
   clearBill() {
     this.store.clear();
     this.customerName  = '';
+    this.orderType     = 'DINE_IN';
     this.paymentMethod = '';
     this.billDate      = '';
     this.splitPayment  = false;
     this.splitCash     = 0;
     this.splitUpi      = 0;
+    this.splitCard     = 0;
+    this.cashTendered  = null;
     this.resetCoupon();
   }
 
@@ -491,61 +634,29 @@ export class BillingPage implements OnInit {
     (event.target as HTMLImageElement).src = 'assets/NoImage.webp';
   }
 
-
-
-
-  refreshProducts() {
-    this.productApi.getAllBilling().subscribe({
-      next: (res: any[]) => {
-        this.products = res;
-        try { localStorage.setItem('pos_products', JSON.stringify(res)); } catch {}
-      },
-      error: () => {}
-    });
-  }
-
-  trackByProductId(_: number, item: any) { return item.productId; }
+  trackByLine(index: number, item: CartLine) { return `${index}:${item.productId ?? item.name}`; }
+  trackByProduct(_: number, p: BillingProduct) { return p.id; }
 
   cartQty(productId: number): number {
-    return this.cart.find(i => i.productId === productId)?.qty ?? 0;
+    return this.cart.filter(i => i.productId === productId && !i.is_addon).reduce((s, i) => s + i.qty, 0);
   }
-
-  availableServings(p: any): number {
-    return Math.max(0, Number(p.servings_possible) - this.cartQty(p.id));
-  }
-
-  showIngredients(event: Event, product: any) {
-    event.stopPropagation();
-    this.ingredientModal = { product, items: [], loading: true };
-    this.productApi.getRecipeByProduct(product.id).subscribe({
-      next: (items: any[]) => {
-        if (this.ingredientModal) {
-          this.ingredientModal.items   = items;
-          this.ingredientModal.loading = false;
-        }
-      },
-      error: () => { if (this.ingredientModal) this.ingredientModal.loading = false; }
-    });
-  }
-
-  closeIngredientModal() { this.ingredientModal = null; }
 
   /* ════════════════════════════════
      KEYBOARD SHORTCUTS
   ════════════════════════════════ */
-  get shortcutProducts(): any[] {
+  get shortcutProducts(): BillingProduct[] {
     return this.products.filter(p => p.shortcut_key);
   }
 
   /** Products whose shortcut_key starts with the current buffer — for live highlight */
-  get shortcutPartialMatches(): any[] {
+  get shortcutPartialMatches(): BillingProduct[] {
     if (!this.shortcutBuffer) return [];
     const buf = this.shortcutBuffer.toLowerCase();
     return this.products.filter(p => p.shortcut_key?.toLowerCase().startsWith(buf));
   }
 
   /** Exact match for the current buffer */
-  get shortcutExactMatch(): any | null {
+  get shortcutExactMatch(): BillingProduct | null {
     if (!this.shortcutBuffer) return null;
     const buf = this.shortcutBuffer.toLowerCase();
     return this.products.find(p => p.shortcut_key?.toLowerCase() === buf) ?? null;
@@ -555,9 +666,7 @@ export class BillingPage implements OnInit {
     clearTimeout(this.shortcutTimer);
     this.shortcutBuffer += char;
 
-    const partials = this.shortcutPartialMatches;
-
-    if (partials.length === 0) {
+    if (this.shortcutPartialMatches.length === 0) {
       this.showError(`No product for code "${this.shortcutBuffer}"`);
       this.shortcutTimer = setTimeout(() => { this.shortcutBuffer = ''; }, 800);
     }
@@ -572,7 +681,7 @@ export class BillingPage implements OnInit {
     const product = this.products.find(p => p.shortcut_key?.toLowerCase() === buf.toLowerCase());
     if (product) {
       this.addProduct(product);
-      this.showSuccess(`Added: ${product.name}`);
+      if (product.is_available) this.showSuccess(`Added: ${product.name}`);
     } else {
       this.showError(`No exact match for "${buf}"`);
     }
@@ -585,15 +694,14 @@ export class BillingPage implements OnInit {
 
   @HostListener('window:keydown', ['$event'])
   onKeyDown(e: KeyboardEvent) {
-    const tag = (e.target as HTMLElement).tagName.toLowerCase();
+    const tag = (e.target as HTMLElement)?.tagName?.toLowerCase() || '';
     const inInput = tag === 'input' || tag === 'textarea' || tag === 'select';
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
 
     // Escape — clear shortcut buffer first, then close modals
     if (e.key === 'Escape') {
       if (this.shortcutBuffer)     { this.clearShortcutBuffer();   return; }
       if (this.addonModal)         { this.closeAddonModal();       return; }
-      if (this.ingredientModal)    { this.closeIngredientModal();  return; }
-      if (this.outOfStockModal)    { this.closeOutOfStockModal();  return; }
       if (this.showShortcutsHelp)  { this.showShortcutsHelp = false; return; }
       return;
     }
@@ -612,41 +720,36 @@ export class BillingPage implements OnInit {
       return;
     }
 
-    // Ctrl+S — Save Pending
-    if (e.ctrlKey && e.key === 's') {
+    // Ctrl+S — Hold (save pending)
+    if (e.ctrlKey && key === 's') {
       e.preventDefault();
-      if (!this.isSaving && !this.isChecking && this.cart.length) {
-        this.savePending();
-      }
+      if (this.cart.length) this.savePending();
       return;
     }
 
     // Ctrl+Enter — Complete Bill
     if (e.ctrlKey && e.key === 'Enter') {
       e.preventDefault();
-      if (!this.isCompleting && !this.isChecking && this.cart.length) {
-        this.completeBill();
-      }
+      if (this.cart.length) this.completeBill();
       return;
     }
 
-    // Alt+C — Cash
-    if (e.altKey && (e.key === 'c' || e.key === 'C')) {
+    // Ctrl+P — reprint the last bill (instead of printing the page)
+    if (e.ctrlKey && key === 'p' && this.lastBill) {
       e.preventDefault();
-      this.setSplitPayment(false); this.paymentMethod = 'CASH';
+      this.reprintLast();
       return;
     }
-    // Alt+U — UPI
-    if (e.altKey && (e.key === 'u' || e.key === 'U')) {
-      e.preventDefault();
-      this.setSplitPayment(false); this.paymentMethod = 'UPI';
-      return;
-    }
-    // Alt+X — Split payment
-    if (e.altKey && (e.key === 'x' || e.key === 'X')) {
-      e.preventDefault();
-      this.setSplitPayment(!this.splitPayment);
-      return;
+
+    if (e.altKey && !e.ctrlKey) {
+      switch (key) {
+        case 'c': e.preventDefault(); this.selectPayment('CASH'); return;          // Alt+C — Cash
+        case 'u': e.preventDefault(); this.selectPayment('UPI');  return;          // Alt+U — UPI
+        case 'k': e.preventDefault(); this.selectPayment('CARD'); return;          // Alt+K — Card
+        case 'x': e.preventDefault(); this.setSplitPayment(!this.splitPayment); return; // Alt+X — Split
+        case 'd': e.preventDefault(); this.setOrderType('DINE_IN');  return;       // Alt+D — Dine-in
+        case 't': e.preventDefault(); this.setOrderType('TAKEAWAY'); return;       // Alt+T — Takeaway
+      }
     }
 
     // When not inside an input field:
@@ -660,14 +763,11 @@ export class BillingPage implements OnInit {
         return;
       }
 
-      // Delete — clear buffer if active, otherwise remove last cart item
+      // Delete — clear buffer if active, otherwise remove 1 from the last cart line
       if (e.key === 'Delete') {
         e.preventDefault();
         if (this.shortcutBuffer) { this.clearShortcutBuffer(); return; }
-        if (this.cart.length) {
-          const last = this.cart[this.cart.length - 1];
-          this.store.update(last.productId, last.qty - 1, this.cart.length - 1);
-        }
+        if (this.cart.length) this.store.setQty(this.cart.length - 1, this.cart[this.cart.length - 1].qty - 1);
         return;
       }
 
@@ -679,7 +779,7 @@ export class BillingPage implements OnInit {
         return;
       }
 
-      // Enter — confirm current buffer immediately (no waiting for timeout)
+      // Enter — confirm current buffer immediately
       if (e.key === 'Enter' && this.shortcutBuffer) {
         e.preventDefault();
         this.confirmShortcut();
@@ -687,8 +787,7 @@ export class BillingPage implements OnInit {
       }
 
       // Shift+Letter → build the shortcut buffer (Shift required to avoid accidental triggers)
-      // e.g. Shift+S → Samosa, Shift+S then Shift+B → SB (Salt Biscuit)
-      // Press Enter to confirm the match
+      // e.g. Shift+S → Samosa, Shift+S then Shift+B → SB (Salt Biscuit). Enter confirms.
       if (e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey
           && e.key.length === 1 && /[a-zA-Z0-9]/.test(e.key)) {
         e.preventDefault();
@@ -698,15 +797,17 @@ export class BillingPage implements OnInit {
     }
   }
 
-  showError(msg: string) {
+  showError(msg: string, ms = 3500) {
     this.errorMsg   = msg;
     this.successMsg = '';
-    setTimeout(() => (this.errorMsg = ''), 3000);
+    clearTimeout(this.msgTimer);
+    this.msgTimer = setTimeout(() => (this.errorMsg = ''), ms);
   }
 
   showSuccess(msg: string) {
     this.successMsg = msg;
     this.errorMsg   = '';
-    setTimeout(() => (this.successMsg = ''), 3000);
+    clearTimeout(this.msgTimer);
+    this.msgTimer = setTimeout(() => (this.successMsg = ''), 3000);
   }
 }

@@ -1,32 +1,55 @@
-<div class="overlay">
-  <div class="modal">
+<div class="overlay" (click)="close.emit()">
+  <div class="modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
 
     <h2>{{ coupon ? 'Edit Coupon' : 'Create Coupon' }}</h2>
 
-    <input placeholder="Code" [(ngModel)]="form.code" />
+    <label class="lbl" for="cp-code">Code</label>
+    <input id="cp-code" placeholder="e.g. WELCOME50" [(ngModel)]="form.code" maxlength="30" autocomplete="off" />
 
-    <select [(ngModel)]="form.discount_type">
-      <option value="">Discount Type</option>
-      <option value="AMOUNT">Amount (₹)</option>
-      <option value="PERCENT">Percent (%)</option>
+    <label class="lbl" for="cp-type">Discount type</label>
+    <select id="cp-type" [(ngModel)]="form.discount_type">
+      <option value="AMOUNT">Amount off (₹)</option>
+      <option value="PERCENT">Percent off (%)</option>
     </select>
 
-    <input type="number" placeholder="Discount Value" [(ngModel)]="form.discount_value" />
-    <input type="number" placeholder="Min Bill" [(ngModel)]="form.min_bill_amount" />
-    <input type="number" placeholder="Max Discount" [(ngModel)]="form.max_discount" />
+    <label class="lbl" for="cp-value">{{ form.discount_type === 'PERCENT' ? 'Percent off' : 'Amount off (₹)' }}</label>
+    <input id="cp-value" type="number" min="0" placeholder="Discount value" [(ngModel)]="form.discount_value" />
 
     <div class="row">
-      <input type="date" [(ngModel)]="form.valid_from" />
-      <input type="date" [(ngModel)]="form.valid_to" />
+      <div>
+        <label class="lbl" for="cp-min">Minimum bill (₹)</label>
+        <input id="cp-min" type="number" min="0" placeholder="0" [(ngModel)]="form.min_bill_amount" />
+      </div>
+      <div>
+        <label class="lbl" for="cp-max">Maximum discount (₹)</label>
+        <input id="cp-max" type="number" min="0" placeholder="No cap" [(ngModel)]="form.max_discount" />
+      </div>
     </div>
+
+    <div class="row">
+      <div>
+        <label class="lbl" for="cp-from">Valid from</label>
+        <input id="cp-from" type="date" [(ngModel)]="form.valid_from" />
+      </div>
+      <div>
+        <label class="lbl" for="cp-to">Valid to</label>
+        <input id="cp-to" type="date" [(ngModel)]="form.valid_to" />
+      </div>
+    </div>
+
+    <label class="lbl" for="cp-limit">Usage limit</label>
+    <input id="cp-limit" type="number" min="1" step="1" placeholder="Empty = unlimited" [(ngModel)]="form.usage_limit" />
+    <p class="hint" *ngIf="coupon">Used {{ coupon.used_count || 0 }} time{{ coupon.used_count === 1 ? '' : 's' }} so far.</p>
 
     <label class="checkbox-row">
       <input type="checkbox" [(ngModel)]="form.is_active" /> Active
     </label>
 
+    <div class="error" *ngIf="error">{{ error }}</div>
+
     <div class="actions">
-      <button (click)="save()">Save</button>
-      <button class="ghost" (click)="close.emit()">Cancel</button>
+      <button (click)="save()" [disabled]="saving">{{ saving ? 'Saving…' : 'Save' }}</button>
+      <button class="ghost" (click)="close.emit()" [disabled]="saving">Cancel</button>
     </div>
 
   </div>

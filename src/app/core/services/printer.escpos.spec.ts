@@ -1,0 +1,124 @@
+import { DEFAULT_RECEIPT_SHOP, PrinterService, ReceiptSource } from './printer.service';
+
+/** ESC/POS output used by the Print Bridge and RawBT (no browser printing involved). */
+describe('PrinterService ESC/POS receipts', () => {
+  let service: PrinterService;
+
+  const bill = (over: Partial<ReceiptSource> = {}): ReceiptSource => ({
+    id: 1024,
+    tokenNo: 7,
+    orderType: 'TAKEAWAY',
+    createdAt: '2026-12-20T09:15:00',
+    cashier: 'Priya',
+    paymentMode: 'CASH',
+    cashTendered: 200,
+    items: [
+      { name: 'Filter Coffee', qty: 2, price: 30 },
+      { name: 'A very long item name that will not fit on one line of paper', qty: 1, price: 120 },
+    ],
+    grandTotal: 180,
+    ...over,
+  });
+
+  /**
+   * What the printer would put on paper: the text of each line and how many
+   * columns it takes (double-width text takes two per character).
+   * Skips the ESC / GS commands the service sends.
+   */
+  const paper = (bytes: Uint8Array) => {
+    const out: { text: string; width: number }[] = [];
+    let text = '', width = 0, wide = 1;
+    for (let i = 0; i < bytes.length;) {
+      const b = bytes[i];
+      if (b === 0x1B) {                                  // ESC
+        const c = bytes[i + 1];
+        if (c === 0x40) { wide = 1; i += 2; continue; }  // ESC @
+        if (c === 0x70) { i += 5; continue; }            // ESC p m t1 t2
+        if (c === 0x21) wide = bytes[i + 2] & 0x20 ? 2 : 1; // ESC ! n
+        i += 3; continue;                                // ESC a/E/G/d/! n
+      }
+      if (b === 0x1D) {                                  // GS
+        i += bytes[i + 1] === 0x56 && (bytes[i + 2] === 0x41 || bytes[i + 2] === 0x42) ? 4 : 3;
+        continue;
+      }
+      if (b === 0x0A) { out.push({ text, width }); text = ''; width = 0; i++; continue; }
+      if (b >= 0x20 && b < 0x7f) { text += String.fromCharCode(b); width += wide; }
+      i++;
+    }
+    if (text) out.push({ text, width });
+    return out;
+  };
+  const text = (bytes: Uint8Array) => paper(bytes).map(l => l.text).join('\n');
+  const has = (bytes: Uint8Array, seq: number[]) => {
+    outer: for (let i = 0; i <= bytes.length - seq.length; i++) {
+      for (let j = 0; j < seq.length; j++) if (bytes[i + j] !== seq[j]) continue outer;
+      return true;
+    }
+    return false;
+  };
+
+  beforeEach(() => { service = new PrinterService(); });
+
+  it('builds the header rows: bill/date, payment/time, token/order type, cashier', () => {
+    const v = service.toReceiptView(bill());
+    expect(v.meta.map(m => m.label)).toEqual(['Bill No:', 'Payment:', 'Token:', 'Cashier:']);
+    expect(v.meta[2]).toEqual(jasmine.objectContaining({ value: '7', right: 'Takeaway' }));
+    expect(v.date).toBe('20/12/26');
+    expect(v.time).toBe('09:15 AM');
+  });
+
+  it('works out change from the cash received', () => {
+    const v = service.toReceiptView(bill());
+    expect(v.total).toBe(180);
+    expect(v.tendered).toBe(200);
+    expect(v.change).toBe(20);
+  });
+
+  it('never prints a line wider than the paper', () => {
+    for (const columns of [32, 42, 48]) {
+      const bytes = service.buildReceiptBytes(service.toReceiptView(bill()), { shop: DEFAULT_RECEIPT_SHOP, columns });
+      for (const l of paper(bytes)) expect(l.width).withContext(`${columns} columns: "${l.text}"`).toBeLessThanOrEqual(columns);
+    }
+  });
+
+  it('marks reprints DUPLICATE and voided bills VOID', () => {
+    const dup = service.buildReceiptBytes(service.toReceiptView(bill({ duplicate: true })), { shop: DEFAULT_RECEIPT_SHOP });
+    expect(text(dup)).toContain('DUPLICATE');
+    const original = service.buildReceiptBytes(service.toReceiptView(bill()), { shop: DEFAULT_RECEIPT_SHOP });
+    expect(text(original)).not.toContain('DUPLICATE');
+    const voided = service.buildReceiptBytes(service.toReceiptView(bill({ status: 'VOID' })), { shop: DEFAULT_RECEIPT_SHOP });
+    expect(text(voided)).toContain('VOID');
+  });
+
+  it('sends plain ASCII: the rupee sign becomes Rs.', () => {
+    const bytes = service.buildReceiptBytes(service.toReceiptView(bill()), { shop: DEFAULT_RECEIPT_SHOP });
+    expect(Array.from(bytes).every(b => b < 0x80)).toBeTrue();
+    expect(text(bytes)).toContain('Rs.');
+  });
+
+  it('opens the drawer only when asked, and cuts only with a cutter', () => {
+    const kick = [0x1B, 0x70, 0x00, 0x19, 0xFA];
+    const cut  = [0x1D, 0x56, 0x42, 0x00];
+    const view = service.toReceiptView(bill());
+    const plain = service.buildReceiptBytes(view, { shop: DEFAULT_RECEIPT_SHOP });
+    expect(has(plain, kick)).toBeFalse();
+    expect(has(plain, cut)).toBeFalse();
+    const full = service.buildReceiptBytes(view, { shop: DEFAULT_RECEIPT_SHOP, openDrawer: true, autoCut: true });
+    expect(has(full, kick)).toBeTrue();
+    expect(has(full, cut)).toBeTrue();
+  });
+
+  it('prints a Z report document', () => {
+    const bytes = service.buildDocBytes({
+      title: 'Z REPORT',
+      subtitle: 'Day close',
+      sections: [{ title: 'Sales', rows: [{ label: 'NET SALES', value: '₹1,234.00', strong: true }] }],
+      footer: ['Signature: ____'],
+    }, { shop: DEFAULT_RECEIPT_SHOP, columns: 32 });
+    const t = text(bytes);
+    expect(t).toContain('Z REPORT');
+    expect(t).toContain('NET SALES');
+    expect(t).toContain('Rs.1,234.00');
+    for (const l of paper(bytes)) expect(l.width).withContext(l.text).toBeLessThanOrEqual(32);
+  });
+});

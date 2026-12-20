@@ -3,16 +3,45 @@ import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 
+/** What a signed-in session keeps in localStorage. Signing out removes only
+ *  these keys, so device settings (printer, paper size) survive a logout. */
+export const SESSION_KEYS = ['token', 'user', 'shop_id'] as const;
+
+export function clearSession(): void {
+  if (typeof localStorage === 'undefined') return;
+  for (const key of SESSION_KEYS) localStorage.removeItem(key);
+}
+
+export interface LoginResponse {
+  accessToken: string;
+  user_data: {
+    user_id: number;
+    user_name: string;
+    email: string;
+    role_type: string;
+    shop_id: number | null;
+    menu?: { side_menu?: Record<string, boolean> };
+  };
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuthApi {
 
   private platformId = inject(PLATFORM_ID);
+  private http = inject(HttpClient);
 
-  constructor(private http: HttpClient) { }
+  /* ---------- LOGIN: username (or email) + password, every role ---------- */
+  login(payload: { login: string; password: string }) {
+    return this.http.post<{ status: string; data: LoginResponse }>(`${environment.apiUrl}/login`, payload);
+  }
 
-  /* ---------- LOGIN API ---------- */
-  login(payload: any) {
-    return this.http.post<any>(`${environment.apiUrl}/login`, payload);
+  /** Change your own password. The server signs out your other sessions
+   *  and returns a fresh token for this one. */
+  changePassword(currentPassword: string, newPassword: string) {
+    return this.http.post<{ message: string; accessToken: string }>(
+      `${environment.apiUrl}/me/password`,
+      { current_password: currentPassword, new_password: newPassword }
+    );
   }
 
   getShops() {
@@ -20,13 +49,20 @@ export class AuthApi {
   }
 
   /* ---------- SESSION ---------- */
-  saveSession(data: any) {
+  saveSession(data: LoginResponse) {
     if (isPlatformBrowser(this.platformId)) {
       localStorage.setItem('token', data.accessToken);
       localStorage.setItem('user', JSON.stringify(data.user_data));
-      // Cashier: shop_id is fixed; admin (shop_id null): default to 1, can switch later
+      // Staff: shop_id is fixed; admin (shop_id null): default to 1, can switch later
       const shopId = data.user_data?.shop_id ?? 1;
       localStorage.setItem('shop_id', String(shopId));
+    }
+  }
+
+  /** Replace the token (after a password change) without touching the rest. */
+  updateToken(token: string) {
+    if (isPlatformBrowser(this.platformId) && token) {
+      localStorage.setItem('token', token);
     }
   }
 
@@ -47,14 +83,13 @@ export class AuthApi {
   isLoggedIn(): boolean {
     if (!isPlatformBrowser(this.platformId)) return false;
     return !!localStorage.getItem('token');
-    // return !!localStorage.getItem('token')
-
   }
 
   getUser() {
     if (!isPlatformBrowser(this.platformId)) return null;
     const u = localStorage.getItem('user');
-    return u ? JSON.parse(u) : null;
+    if (!u) return null;
+    try { return JSON.parse(u); } catch { return null; }
   }
 
   getRole(): string {
@@ -78,8 +113,6 @@ export class AuthApi {
   }
 
   logout() {
-    if (isPlatformBrowser(this.platformId)) {
-      localStorage.clear();
-    }
+    if (isPlatformBrowser(this.platformId)) clearSession();
   }
 }

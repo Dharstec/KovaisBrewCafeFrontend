@@ -2,29 +2,68 @@ import { Injectable } from '@angular/core';
 import { formatDate } from '@angular/common';
 
 /**
- * PrinterService — one receipt, two ways to print it
+ * PrinterService — one receipt, three ways to print it
  *
- *  • Browser (laptop + USB/Bluetooth 58 mm thermal printer, e.g. HOP-H58):
- *    the Completed page renders toReceiptView() as HTML and calls printPage().
- *  • Android + RawBT app (Bluetooth): buildReceiptBytes() turns the same view
- *    into ESC/POS commands and printViaRawBT() hands them to RawBT.
+ *  • Browser (any computer or tablet with a printer driver): the print host
+ *    renders toReceiptView() as HTML and printPage() opens the print dialog
+ *    with a page exactly as long as the receipt.
+ *  • Print Bridge (a small free program on the till PC): buildReceiptBytes()
+ *    turns the same view into ESC/POS commands that go to the printer raw —
+ *    crisp printer fonts, automatic cut, cash drawer, no dialog.
+ *  • Android + RawBT app: the same ESC/POS bytes handed to RawBT.
  *
- * Both use the same numbers, the same one-line item names (long names end
- * in "..."), and dates as dd/mm/yy.
+ * All three use the same numbers, the same one-line item names (long names
+ * end in "..."), and dates as dd/mm/yy.
  */
+
+/** What prints at the top and bottom of every receipt. Empty fields are hidden. */
+export interface ReceiptShop {
+  name   : string;
+  address: string;
+  phone  : string;
+  gstin  : string;
+  fssai  : string;
+  social : string;
+  thanks : string;
+}
+
+/** Used until the shop's own receipt settings have loaded (or when offline). */
+export const DEFAULT_RECEIPT_SHOP: ReceiptShop = {
+  name   : "KOVAI'S BREW CAFÉ",
+  address: 'Saravanampatti, Coimbatore',
+  phone  : '+91 63690 46081',
+  gstin  : '',
+  fssai  : '',
+  social : '@kovaisbrewcafe',
+  thanks : 'Thank you! Visit again',
+};
+
+export type PaperWidth = 58 | 80;
+
+/** Characters per line in the printer's normal font (Font A, 12 dots wide). */
+export const DEFAULT_COLUMNS: Record<PaperWidth, number> = { 58: 32, 80: 48 };
 
 /** A bill, in whatever shape it comes from (the API or the billing screen). */
 export interface ReceiptSource {
   id           : number | string;
+  tokenNo?     : number | string | null;
+  orderType?   : string | null;              // DINE_IN | TAKEAWAY
   createdAt?   : string | Date | null;
   customerName?: string | null;
-  paymentMode? : string | null;            // CASH | UPI | SPLIT
-  cashAmount?  : number | string | null;   // SPLIT only
-  upiAmount?   : number | string | null;   // SPLIT only
+  cashier?     : string | null;
+  paymentMode? : string | null;              // CASH | UPI | CARD | SPLIT
+  cashAmount?  : number | string | null;     // SPLIT parts
+  upiAmount?   : number | string | null;
+  cardAmount?  : number | string | null;
+  cashTendered?: number | string | null;     // cash handed over, for the change line
   couponCode?  : string | null;
   items        : { name: string; qty: number | string; price: number | string }[];
   grandTotal   : number | string;
+  status?      : string | null;              // VOID prints a "not valid" banner
+  duplicate?   : boolean;                    // a reprint: marked DUPLICATE
 }
+
+export interface ReceiptMeta { label: string; value: string; right: string; }
 
 /** Everything a receipt prints, already worked out. */
 export interface ReceiptView {
@@ -32,8 +71,12 @@ export interface ReceiptView {
   date         : string;                   // dd/MM/yy
   time         : string;                   // hh:mm AM — empty for back-dated bills
   customer     : string;
-  payMode      : string;                   // Cash | UPI | Cash + UPI
-  lines        : { name: string; qty: number; amount: number }[];
+  payMode      : string;                   // Cash | UPI | Card | Cash + UPI ...
+  token        : string;                   // '' when the bill has no token
+  orderType    : string;                   // Dine-in | Takeaway | ''
+  cashier      : string;
+  meta         : ReceiptMeta[];            // the rows under the header, in order
+  lines        : { name: string; qty: number; price: number; amount: number }[];
   qtyCount     : number;
   subtotal     : number;
   discount     : number;                   // subtotal − total, when the total is lower
@@ -41,25 +84,36 @@ export interface ReceiptView {
   extra        : number;                   // total − subtotal, if the total is ever higher
   total        : number;                   // what was charged (grand_total)
   payments     : { label: string; amount: number }[];   // split payments only
+  tendered     : number;                   // cash received (0 = not recorded)
+  change       : number;                   // change returned
+  hasCash      : boolean;                  // some of it was paid in cash
+  duplicate    : boolean;
+  voided       : boolean;
+}
+
+/** A plain report for the receipt printer (the day-close Z report). */
+export interface PrintDocRow { label: string; value?: string; strong?: boolean; }
+export interface PrintDocSection { title?: string; rows: PrintDocRow[]; }
+export interface PrintDoc {
+  title    : string;
+  subtitle?: string;
+  sections : PrintDocSection[];
+  footer?  : string[];
+}
+
+export interface EscPosOptions {
+  shop       : ReceiptShop;
+  columns?   : number;       // characters per line; 32 for 58 mm, 48 for 80 mm
+  autoCut?   : boolean;      // printer has a cutter: feed to it and cut
+  openDrawer?: boolean;      // kick the cash drawer before printing
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
-const TOP_EDGE_KEY = 'receipt_top_edge';
+
+const ORDER_TYPES: Record<string, string> = { DINE_IN: 'Dine-in', TAKEAWAY: 'Takeaway' };
 
 @Injectable({ providedIn: 'root' })
 export class PrinterService {
-
-  /** Printed at the top and bottom of every receipt. Leave a field empty to hide it. */
-  readonly shop = {
-    name   : "KOVAI'S BREW CAFÉ",
-    address: 'Saravanampatti, Coimbatore',
-    phone  : '+91 63690 46081',
-    gstin  : '',                           // add when GST registered
-    social : '@kovaisbrewcafe',
-    thanks : 'Thank you! Visit again',
-  };
-
-  private readonly PRINTER_WIDTH = 32;     // ESC/POS: 58 mm paper = 32 characters (Font A)
 
   // ─── Receipt maths ───────────────────────────────────────
 
@@ -70,24 +124,31 @@ export class PrinterService {
    */
   toReceiptView(src: ReceiptSource): ReceiptView {
     const lines = (src.items || []).map(i => {
-      const qty = Number(i.qty) || 0;
-      return { name: String(i.name || '').trim(), qty, amount: round2((Number(i.price) || 0) * qty) };
+      const qty   = Number(i.qty) || 0;
+      const price = round2(Number(i.price) || 0);
+      return { name: String(i.name || '').trim(), qty, price, amount: round2(price * qty) };
     });
     const subtotal = round2(lines.reduce((s, l) => s + l.amount, 0));
     const total    = round2(Number(src.grandTotal) || 0);
     const gap      = round2(subtotal - total);
 
-    const mode = String(src.paymentMode || 'CASH').toUpperCase();
-    const payMode = mode === 'CASH' ? 'Cash'
-                  : mode === 'SPLIT' ? 'Cash + UPI'
-                  : mode === 'UPI' ? 'UPI'
-                  : mode.charAt(0) + mode.slice(1).toLowerCase();
-    const payments = mode === 'SPLIT'
-      ? [
-          { label: 'Cash', amount: round2(Number(src.cashAmount) || 0) },
-          { label: 'UPI',  amount: round2(Number(src.upiAmount)  || 0) },
-        ].filter(p => p.amount > 0)
-      : [];
+    const mode  = String(src.paymentMode || 'CASH').toUpperCase();
+    const parts = [
+      { label: 'Cash', amount: round2(Number(src.cashAmount) || 0) },
+      { label: 'UPI',  amount: round2(Number(src.upiAmount)  || 0) },
+      { label: 'Card', amount: round2(Number(src.cardAmount) || 0) },
+    ];
+    const payments = mode === 'SPLIT' ? parts.filter(p => p.amount > 0) : [];
+    const payMode  = mode === 'CASH' ? 'Cash'
+                   : mode === 'UPI'  ? 'UPI'
+                   : mode === 'CARD' ? 'Card'
+                   : mode === 'SPLIT' ? (payments.length ? payments.map(p => p.label).join(' + ') : 'Split')
+                   : mode.charAt(0) + mode.slice(1).toLowerCase();
+
+    /* Change is printed only when the cash received covers the cash due. */
+    const cashDue  = mode === 'CASH' ? total : mode === 'SPLIT' ? parts[0].amount : 0;
+    const given    = round2(Number(src.cashTendered) || 0);
+    const tendered = cashDue > 0 && given + 0.009 >= cashDue ? given : 0;
 
     /* "2026-10-12" (a back-dated bill) is a local date, not UTC midnight */
     const ymd = typeof src.createdAt === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(src.createdAt);
@@ -98,12 +159,31 @@ export class PrinterService {
     const midnight = when.getHours() === 0 && when.getMinutes() === 0 && when.getSeconds() === 0;
     const code = String(src.couponCode || '').trim();
 
+    const billNo    = String(src.id);
+    const date      = formatDate(when, 'dd/MM/yy', 'en-US');
+    const time      = midnight ? '' : formatDate(when, 'hh:mm a', 'en-US');
+    const token     = src.tokenNo !== null && src.tokenNo !== undefined && src.tokenNo !== '' ? String(src.tokenNo) : '';
+    const orderType = ORDER_TYPES[String(src.orderType || '').toUpperCase()] || '';
+    const cashier   = String(src.cashier || '').trim();
+
+    const meta: ReceiptMeta[] = [
+      { label: 'Bill No:', value: billNo,  right: date },
+      { label: 'Payment:', value: payMode, right: time },
+    ];
+    if (token)          meta.push({ label: 'Token:', value: token, right: orderType });
+    else if (orderType) meta.push({ label: 'Order:', value: orderType, right: '' });
+    if (cashier)        meta.push({ label: 'Cashier:', value: cashier, right: '' });
+
     return {
-      billNo  : String(src.id),
-      date    : formatDate(when, 'dd/MM/yy', 'en-US'),
-      time    : midnight ? '' : formatDate(when, 'hh:mm a', 'en-US'),
+      billNo,
+      date,
+      time,
       customer: String(src.customerName || '').trim(),
       payMode,
+      token,
+      orderType,
+      cashier,
+      meta,
       lines,
       qtyCount: lines.reduce((s, l) => s + l.qty, 0),
       subtotal,
@@ -112,128 +192,208 @@ export class PrinterService {
       extra   : gap < 0 ? -gap : 0,
       total,
       payments,
+      tendered,
+      change  : tendered ? round2(tendered - cashDue) : 0,
+      hasCash : cashDue > 0,
+      duplicate: !!src.duplicate,
+      voided  : String(src.status || '').toUpperCase() === 'VOID',
     };
   }
 
-  // ─── Where the bill starts on the paper ──────────────────
+  // ─── Browser printing (thermal roll via the print dialog) ───
+
+  private printing = false;
 
   /**
-   * A tear-off printer can't print on the paper between its print head and
-   * its tear edge, so after every bill that piece comes out blank. Printed
-   * the usual way it lands above the next bill's name; printed upside down
-   * (name printed last) the name sits right at the tear edge and the blank
-   * piece falls below "Thank you". On by default, remembered per device.
+   * Request exactly the receipt's length instead of a fixed-height sheet.
+   * Measurement uses the same content width and styles as printing.
+   * The temporary page size is removed after printing or cancelling, so
+   * other pages (reports) keep their normal paper settings.
    */
-  get startAtTopEdge(): boolean {
-    try { return localStorage.getItem(TOP_EDGE_KEY) !== 'off'; } catch { return true; }
-  }
-  set startAtTopEdge(on: boolean) {
-    try { localStorage.setItem(TOP_EDGE_KEY, on ? 'on' : 'off'); } catch { /* storage blocked */ }
-  }
+  async printPage(paperMm: PaperWidth = 58): Promise<void> {
+    if (this.printing) return;
+    const area = document.getElementById('printArea');
+    if (!area) throw new Error('Receipt is not ready to print.');
 
-  /** Longer bills print the usual way: an upside-down bill can't be split across pages. */
-  readonly topEdgeMaxLines = 20;
-
-  // ─── Browser printing (58 mm thermal via the print dialog) ───
-
-  /**
-   * Prints the page with zero page margins, so the receipt starts at the top
-   * of the paper with no blank band. The rule is added only for this print
-   * and removed afterwards, so A4 reports keep their normal margins.
-   */
-  printPage(): void {
+    this.printing = true;
     const style = document.createElement('style');
     style.id = 'receipt-page';
-    style.textContent = '@page { margin: 0; }';
-    document.getElementById('receipt-page')?.remove();
-    document.head.appendChild(style);
+    try {
+      await document.fonts.ready;
+      // Off-screen measurement also works when screen CSS hides the receipt.
+      area.classList.add('print-receipt-wrap--measuring');
+      const heightPx = area.getBoundingClientRect().height;
+      area.classList.remove('print-receipt-wrap--measuring');
+      if (!Number.isFinite(heightPx) || heightPx <= 0 || !area.textContent?.trim()) {
+        throw new Error('Receipt has no printable content.');
+      }
 
-    const done = () => { style.remove(); window.removeEventListener('afterprint', done); };
-    window.addEventListener('afterprint', done);
-    window.print();
+      // CSS pixels are 1/96 inch. Round up and allow 0.5 mm for pagination rounding.
+      const heightMm = Math.ceil(heightPx * 25.4 / 96 * 10) / 10 + 0.5;
+      style.textContent = `
+        @page { size: ${paperMm}mm ${heightMm.toFixed(1)}mm; margin: 0; }
+        @media print {
+          html, body, app-root {
+            display: block !important;
+            width: ${paperMm}mm !important;
+            height: auto !important;
+            min-height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: visible !important;
+            background: #fff !important;
+          }
+          /* only the receipt prints: not the menu bar, the page or toasts */
+          app-root > :not(app-print-host),
+          body > :not(app-root):not(#printArea) { display: none !important; }
+          #printArea { display: block !important; }
+        }
+      `;
+      document.head.appendChild(style);
+
+      await new Promise<void>((resolve, reject) => {
+        const done = () => {
+          window.removeEventListener('afterprint', done);
+          resolve();
+        };
+        window.addEventListener('afterprint', done);
+        try {
+          window.print();
+        } catch (error) {
+          window.removeEventListener('afterprint', done);
+          reject(error);
+        }
+      });
+    } finally {
+      area.classList.remove('print-receipt-wrap--measuring');
+      style.remove();
+      this.printing = false;
+    }
   }
 
   // ─── ESC/POS command bytes ───────────────────────────────
 
-  private readonly LF  = 0x0A;   // new line
+  private readonly LF = 0x0A;   // new line
 
   private cmd = {
-    init:            [0x1B, 0x40],          // ESC @ — initialize printer
-    cutFull:         [0x1D, 0x56, 0x00],    // GS V 0 — full cut
-    cutPartial:      [0x1D, 0x56, 0x01],    // GS V 1 — partial cut
-    alignLeft:       [0x1B, 0x61, 0x00],    // ESC a 0
-    alignCenter:     [0x1B, 0x61, 0x01],    // ESC a 1
-    alignRight:      [0x1B, 0x61, 0x02],    // ESC a 2
-    textNormal:      [0x1B, 0x21, 0x00],    // ESC ! 0 — normal size
-    textBold:        [0x1B, 0x21, 0x08],    // ESC ! 8 — bold
-    textTall:        [0x1B, 0x21, 0x18],    // ESC ! 24 — bold + double height (same width, so 32 columns still fit)
-    textDouble:      [0x1B, 0x21, 0x30],    // ESC ! 48 — double width+height
-    boldOn:          [0x1B, 0x45, 0x01],    // ESC E 1 — bold on
-    boldOff:         [0x1B, 0x45, 0x00],    // ESC E 0 — bold off
-    doubleStrikeOn:  [0x1B, 0x47, 0x01],    // ESC G 1 — double-strike (darker print)
-    doubleStrikeOff: [0x1B, 0x47, 0x00],    // ESC G 0
-    // Print density: GS ( E 3 0 4 n  (n=0 lightest … 8 darkest)
-    densityDarkest:  [0x1D, 0x28, 0x45, 0x03, 0x00, 0x04, 0x08],
+    init:            [0x1B, 0x40],             // ESC @ — initialize printer
+    cutFeedPartial:  [0x1D, 0x56, 0x42, 0x00], // GS V 66 0 — feed to the cutter, then partial cut
+    alignLeft:       [0x1B, 0x61, 0x00],       // ESC a 0
+    alignCenter:     [0x1B, 0x61, 0x01],       // ESC a 1
+    alignRight:      [0x1B, 0x61, 0x02],       // ESC a 2
+    textNormal:      [0x1B, 0x21, 0x00],       // ESC ! 0 — normal size
+    textBold:        [0x1B, 0x21, 0x08],       // ESC ! 8 — bold
+    textTall:        [0x1B, 0x21, 0x18],       // ESC ! 24 — bold + double height (same width, so every column still fits)
+    textDouble:      [0x1B, 0x21, 0x38],       // ESC ! 56 — bold, double width + height
+    boldOn:          [0x1B, 0x45, 0x01],       // ESC E 1 — bold on
+    boldOff:         [0x1B, 0x45, 0x00],       // ESC E 0 — bold off
+    doubleStrikeOn:  [0x1B, 0x47, 0x01],       // ESC G 1 — double-strike (darker print)
+    doubleStrikeOff: [0x1B, 0x47, 0x00],       // ESC G 0
+    drawerKick:      [0x1B, 0x70, 0x00, 0x19, 0xFA], // ESC p 0 25 250 — open the cash drawer (pin 2)
     feedLines:       (n: number) => [0x1B, 0x64, n], // ESC d n
   };
 
-  // ─── Build receipt bytes ─────────────────────────────────
-
-  buildReceiptBytes(r: ReceiptView): Uint8Array {
-    const W = this.PRINTER_WIDTH;
+  /** Line-building helpers shared by every ESC/POS document. */
+  private writer(columns: number) {
+    const W = Math.max(24, Math.min(64, Math.round(columns) || 32));
     const bytes: number[] = [];
 
     /* The printer's code page has no ₹, É or curly quotes — send plain ASCII. */
     const ascii = (s: string) => String(s)
       .replace(/₹/g, 'Rs.')
-      .normalize('NFD').replace(/[̀-ͯ]/g, '')
-      .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/·/g, '-')
       .replace(/[^\x20-\x7E]/g, '');
     /* One line only: anything too long ends in "..." */
     const fit = (s: string, w: number) => s.length <= w ? s : w > 3 ? s.slice(0, w - 3).trimEnd() + '...' : s.slice(0, w);
     const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-    const push = (...args: number[]) => bytes.push(...args);
+    const push = (...args: number[]) => { for (const b of args) bytes.push(b); };
     const line = (str = '') => {
       const t = ascii(str);
       for (let i = 0; i < t.length; i++) bytes.push(t.charCodeAt(i));
       push(this.LF);
     };
     const separator = (char = '-') => line(char.repeat(W));
-    /* left text, right text, on one 32-character line */
+    /* left text, right text, on one line */
     const lr = (left: string, right: string) => {
       const R = ascii(right), room = Math.max(0, W - R.length - 1);
       line(fit(ascii(left), room).padEnd(W - R.length) + R);
     };
+    const center = (s: string) => line(fit(ascii(s), W));
+    return { W, bytes, ascii, fit, money, push, line, separator, lr, center };
+  }
 
-    // ── Init + Darkness settings ──
+  private header(w: ReturnType<PrinterService['writer']>, shop: ReceiptShop) {
+    w.push(...this.cmd.alignCenter);
+    w.push(...this.cmd.textTall);
+    w.center(shop.name);
+    w.push(...this.cmd.textNormal);
+    if (shop.address) w.center(shop.address);
+    if (shop.phone)   w.center('Ph: ' + shop.phone);
+    if (shop.gstin)   w.center('GSTIN: ' + shop.gstin);
+    if (shop.fssai)   w.center('FSSAI Lic. No: ' + shop.fssai);
+  }
+
+  private finish(w: ReturnType<PrinterService['writer']>, autoCut: boolean) {
+    if (autoCut) {
+      w.push(...this.cmd.cutFeedPartial);   // feeds past the cutter first, so nothing is cut through
+    } else {
+      w.push(...this.cmd.feedLines(3));     // clears the tear bar
+    }
+  }
+
+  // ─── Build receipt bytes ─────────────────────────────────
+
+  buildReceiptBytes(r: ReceiptView, opts: EscPosOptions): Uint8Array {
+    const w = this.writer(opts.columns ?? DEFAULT_COLUMNS[58]);
+    const { W, push, line, separator, lr, center, money } = w;
+
+    // ── Init + darker print ──
     push(...this.cmd.init);
-    push(...this.cmd.densityDarkest);   // max print density
+    if (opts.openDrawer) push(...this.cmd.drawerKick);
     push(...this.cmd.doubleStrikeOn);   // print each dot twice = darker output
 
     // ── Header ──
-    push(...this.cmd.alignCenter);
-    push(...this.cmd.textTall);
-    line(fit(ascii(this.shop.name), W));
-    push(...this.cmd.textNormal);
-    if (this.shop.address) line(fit(ascii(this.shop.address), W));
-    if (this.shop.phone)   line('Ph: ' + this.shop.phone);
-    if (this.shop.gstin)   line('GSTIN: ' + this.shop.gstin);
+    this.header(w, opts.shop);
+
+    if (r.voided) {
+      push(...this.cmd.boldOn);
+      center('*** VOID - NOT A VALID BILL ***');
+      push(...this.cmd.boldOff);
+    } else if (r.duplicate) {
+      push(...this.cmd.boldOn);
+      center('** DUPLICATE **');
+      push(...this.cmd.boldOff);
+    }
 
     // ── Bill info ──
     push(...this.cmd.alignLeft);
     separator('-');
-    lr('Bill No: ' + r.billNo, r.date);
-    lr('Payment: ' + r.payMode, r.time);
-    if (r.customer) line(fit(ascii('Customer: ' + r.customer), W));
+    for (const m of r.meta) lr(`${m.label} ${m.value}`, m.right);
+    if (r.customer) line(w.fit(w.ascii('Customer: ' + r.customer), W));
     separator('-');
 
-    // ── Items: name | qty | amount ──
-    const cols = (qty: string, amt: string) => qty.padStart(3) + ' ' + amt.padStart(8);
+    // ── Big token for takeaway pick-up ──
+    if (r.token && r.orderType === 'Takeaway') {
+      push(...this.cmd.alignCenter);
+      push(...this.cmd.textDouble);
+      center(`TOKEN ${r.token}`);
+      push(...this.cmd.textNormal);
+      push(...this.cmd.alignLeft);
+      separator('-');
+    }
+
+    // ── Items: name | qty | (rate) | amount ──
+    const q = W >= 48 ? 4 : 3;
+    const a = W >= 48 ? 10 : W >= 42 ? 9 : 8;
+    const rateW = W >= 48 ? 9 : W >= 42 ? 8 : 0;
+    const cols = (qty: string, rate: string, amt: string) =>
+      qty.padStart(q) + (rateW ? ' ' + rate.padStart(rateW) : '') + ' ' + amt.padStart(a);
     push(...this.cmd.boldOn);
-    lr('ITEM', cols('QTY', 'AMOUNT'));
+    lr('ITEM', cols('QTY', 'RATE', 'AMOUNT'));
     push(...this.cmd.boldOff);
-    for (const l of r.lines) lr(l.name, cols(String(l.qty), money(l.amount)));
+    for (const l of r.lines) lr(l.name, cols(String(l.qty), money(l.price), money(l.amount)));
     separator('-');
 
     // ── Totals ──
@@ -246,24 +406,87 @@ export class PrinterService {
     push(...this.cmd.textNormal);
     separator('=');
     for (const p of r.payments) lr('Paid by ' + p.label, money(p.amount));
+    if (r.tendered) {
+      lr('Cash received', money(r.tendered));
+      lr('Change', money(r.change));
+    }
 
     // ── Footer ──
     push(...this.cmd.alignCenter);
+    if (r.discount) line(`You saved Rs.${money(r.discount)} today`);
     push(...this.cmd.boldOn);
-    line(this.shop.thanks);
+    if (opts.shop.thanks) center(opts.shop.thanks);
     push(...this.cmd.boldOff);
-    if (this.shop.social) line('Follow us ' + this.shop.social);
+    if (opts.shop.social) center('Follow us ' + opts.shop.social);
+    if (r.voided) center('*** VOID ***');
 
-    // Feed 1 line, then cut
-    push(...this.cmd.feedLines(1));
-    push(...this.cmd.cutPartial);
+    this.finish(w, !!opts.autoCut);
+    return new Uint8Array(w.bytes);
+  }
 
-    return new Uint8Array(bytes);
+  /** The day-close (Z) report and other plain documents. */
+  buildDocBytes(doc: PrintDoc, opts: EscPosOptions): Uint8Array {
+    const w = this.writer(opts.columns ?? DEFAULT_COLUMNS[58]);
+    const { push, separator, lr, center } = w;
+
+    push(...this.cmd.init);
+    push(...this.cmd.doubleStrikeOn);
+    this.header(w, opts.shop);
+    separator('=');
+    push(...this.cmd.textTall);
+    center(doc.title);
+    push(...this.cmd.textNormal);
+    if (doc.subtitle) center(doc.subtitle);
+    push(...this.cmd.alignLeft);
+
+    for (const s of doc.sections) {
+      separator('-');
+      if (s.title) {
+        push(...this.cmd.boldOn);
+        w.line(w.fit(w.ascii(s.title.toUpperCase()), w.W));
+        push(...this.cmd.boldOff);
+      }
+      for (const row of s.rows) {
+        if (row.strong) push(...this.cmd.boldOn);
+        lr(row.label, row.value ?? '');
+        if (row.strong) push(...this.cmd.boldOff);
+      }
+    }
+    separator('=');
+    push(...this.cmd.alignCenter);
+    for (const f of doc.footer || []) center(f);
+
+    this.finish(w, !!opts.autoCut);
+    return new Uint8Array(w.bytes);
+  }
+
+  /** A short page to check the connection, paper width and cutter. */
+  buildTestBytes(opts: EscPosOptions): Uint8Array {
+    const w = this.writer(opts.columns ?? DEFAULT_COLUMNS[58]);
+    const { W, push, line, separator, lr, center } = w;
+    push(...this.cmd.init);
+    if (opts.openDrawer) push(...this.cmd.drawerKick);
+    push(...this.cmd.doubleStrikeOn);
+    this.header(w, opts.shop);
+    separator('=');
+    center('TEST PRINT OK');
+    push(...this.cmd.alignLeft);
+    separator('-');
+    lr('Characters per line', String(W));
+    line('1234567890'.repeat(Math.ceil(W / 10)).slice(0, W));
+    lr('Item name on the left', 'Rs.123.45');
+    separator('-');
+    push(...this.cmd.alignCenter);
+    push(...this.cmd.textTall);
+    center('Printer working!');
+    push(...this.cmd.textNormal);
+    this.finish(w, !!opts.autoCut);
+    return new Uint8Array(w.bytes);
   }
 
   // ─── Convert to Base64 ───────────────────────────────────
 
-  private toBase64(bytes: Uint8Array): string {
+  toBase64(bytes: Uint8Array): string {
     let binary = '';
     for (let i = 0; i < bytes.length; i++) {
       binary += String.fromCharCode(bytes[i]);
@@ -271,44 +494,16 @@ export class PrinterService {
     return btoa(binary);
   }
 
-  // ─── Trigger RawBT print ─────────────────────────────────
+  // ─── Hand bytes to the RawBT app (Android) ───────────────
 
-  printViaRawBT(bill: ReceiptSource): void {
-    const bytes  = this.buildReceiptBytes(this.toReceiptView(bill));
-    const base64 = this.toBase64(bytes);
-
-    // Correct RawBT URI format: rawbt://base64/<base64-escpos-data>
-    const uri = `rawbt://base64/${base64}`;
-    window.location.href = uri;
-  }
-
-  // ─── Quick test print (plain text, no ESC/POS) ───────────
-  // Call this from a test button to verify RawBT connection
-  testPrint(): void {
-    const text = [
-      '\x1B\x40',                        // init
-      '\x1D\x28\x45\x03\x00\x04\x08',   // density darkest
-      '\x1B\x47\x01',                    // double-strike on
-      '\x1B\x61\x01',                    // center
-      'Kovais Brew Cafe\n',
-      '----------------\n',
-      '\x1B\x61\x00',                    // left
-      'Test Print OK\n',
-      'Printer working!\n',
-      '\n\n\n',
-      '\x1D\x56\x01'                     // partial cut
-    ].join('');
-
-    const bytes: number[] = [];
-    for (let i = 0; i < text.length; i++) bytes.push(text.charCodeAt(i) & 0xFF);
-    const base64 = this.toBase64(new Uint8Array(bytes));
-
-    window.location.href = `rawbt://base64/${base64}`;
+  sendToRawBT(bytes: Uint8Array): void {
+    // RawBT URI format: rawbt://base64/<base64-escpos-data>
+    window.location.href = `rawbt://base64/${this.toBase64(bytes)}`;
   }
 
   // ─── Check if running on Android ─────────────────────────
 
   isAndroid(): boolean {
-    return /android/i.test(navigator.userAgent);
+    return typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
   }
 }

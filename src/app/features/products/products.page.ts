@@ -1,669 +1,404 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ProductApi } from '../../core/api/product.api';
+import { Observable } from 'rxjs';
+import { ProductApi, ProductPayload } from '../../core/api/product.api';
 import { AuthApi } from '../../core/api/auth.api';
-import { StockApi } from '../../core/api/stock.api';
+import { apiErrorMessage } from '../../core/api/api-error';
+import { ToastService } from '../../core/services/toast.service';
+import { Category, MenuProduct, ProductAddon } from '../../core/models/product.model';
 
-interface WizardIngredient {
-  /** existing stock item id, or null if user is creating a new one */
-  stock_item_id: number | null;
-  used_qty: number | null;
-  /** when null id is used, fields below describe the new stock item to create */
-  new_name: string;
-  new_base_unit: 'gm' | 'ml' | 'pcs' | string;
-  new_unit_label: string;
-  new_unit_value: number;
-  new_min_qty: number;
-  /** populated after createStockItem succeeds (so retry on Finish doesn't recreate) */
-  created_id?: number | null;
+type MenuTab = 'items' | 'categories';
+
+interface ProductForm {
+  id: number | null;
+  name: string;
+  category_id: number | null;
+  price: number | null;
+  is_manual_price: boolean;
+  is_sellable: boolean;
+  is_available: boolean;
+  shortcut_key: string;
+  image_url: string;
 }
 
-interface WizardPurchase {
-  /** which ingredient this purchase is for (index in ingredients array) */
-  ingredient_index: number;
-  qty: number | null;           // total qty (primary, required)
-  showBreakdown: boolean;       // optional pack breakdown
-  packs: number | null;         // optional
-  qty_per_pack: number | null;  // optional
-  purchase_price: number | null;
-  expiry_date: string;
-  supplier: string;
-  batch_no: string;
-  notes: string;
-  saved?: boolean;
-}
+const SHORTCUT_RX = /^[a-z0-9]{1,10}$/;
 
+/**
+ * Menu: what the counter sells. Items, prices, shortcut codes, add-ons
+ * and categories. Stock is not tracked here (it comes back in a later phase).
+ */
 @Component({
   standalone: true,
-  selector: 'app-products-page',
+  selector: 'app-products',
   imports: [CommonModule, FormsModule],
   templateUrl: './products.page.html',
   styleUrls: ['./products.page.scss']
 })
-export class ProductsPage implements OnInit {
+export class ProductsPage implements OnInit, OnDestroy {
 
-  private stockApi = inject(StockApi);
+  private api   = inject(ProductApi);
+  private auth  = inject(AuthApi);
+  private toast = inject(ToastService);
 
-  products: any[] = [];
-  categories: any[] = [];
-  stockProducts: any[] = [];
-  recipeItems: any[] = [];
+  /** Admins, and roles with the "Material" menu switch, may change the menu. */
+  readonly canEdit: boolean = this.auth.isAdmin() || (this.auth.getMenu() as Record<string, boolean>)['Material'] === true;
 
+  tab: MenuTab = 'items';
+
+  /* ── Items ── */
+  products: MenuProduct[] = [];
+  loading = false;
   search = '';
-  selectedCategory = '';
+  categoryFilter: number | null = null;
   page = 1;
-  limit = 10;
-
-  /* ── legacy edit modal state (kept for editing existing products) ── */
-  show = false;
-  saving = false;
-  saveError = '';
-
-  form: any = {};
-
-  /* ── new product wizard state ── */
-  wizardOpen = false;
-  wizardStep: 1 | 2 | 3 | 4 = 1;
-  wizardSaving = false;
-  wizardError = '';
-  wizardProductId: number | null = null;   // becomes set after Step 1 commits
-  wizardForm: any = this.blankWizardForm();
-  wizardIngredients: WizardIngredient[] = [];
-  wizardPurchases: WizardPurchase[] = [];
-
+  readonly limit = 25;
+  total = 0;
   totalPages = 1;
-  pages: number[] = [];
+  togglingId: number | null = null;
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-  isAdmin = false;
+  /* ── Categories ── */
+  categories: Category[] = [];
+  loadingCategories = false;
+  newCategory = '';
+  savingCategory = false;
+  categoryError = '';
+  renameId: number | null = null;
+  renameValue = '';
 
-  /* ── add-on management (edit modal) ── */
-  addons: any[] = [];
-  addonForm = { name: '', price: null as number | null };
+  /* ── Add / edit dialog ── */
+  form: ProductForm | null = null;
+  saving = false;
+  formError = '';
+
+  /* ── Add-ons (edit only) ── */
+  addons: ProductAddon[] = [];
+  addonsLoading = false;
+  addonName = '';
+  addonPrice: number | null = null;
   addonSaving = false;
-  addonError  = '';
+  addonError = '';
 
-  constructor(private productApi: ProductApi, private authApi: AuthApi) { }
+  /* ── Delete dialog ── */
+  deleteTarget: MenuProduct | null = null;
+  deleting = false;
 
   ngOnInit() {
-    this.isAdmin = this.authApi.isAdmin();
-    this.loadProducts();
     this.loadCategories();
+    this.loadProducts();
   }
 
+  ngOnDestroy() {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+  }
+
+  setTab(t: MenuTab) {
+    this.tab = t;
+    if (t === 'categories') this.loadCategories();
+  }
+
+  /* ══════════════ ITEMS ══════════════ */
   loadProducts() {
-    this.productApi.getAll(
-      this.search,
-      this.page,
-      this.limit,
-      this.selectedCategory
-    ).subscribe({
-      next: (res: any) => {
-        this.products   = res?.data || [];
-        this.totalPages = res?.totalPages || 1;
-        this.pages = Array.from({ length: this.totalPages }, (_, i) => i + 1);
+    this.loading = true;
+    this.api.getAll(this.search.trim(), this.page, this.limit, this.categoryFilter).subscribe({
+      next: res => {
+        this.loading    = false;
+        this.products   = res.data || [];
+        this.total      = res.total || 0;
+        this.totalPages = Math.max(1, res.totalPages || 1);
+        if (this.page > this.totalPages) { this.page = this.totalPages; this.loadProducts(); }
       },
-      error: () => { this.products = []; }
+      error: err => {
+        this.loading = false;
+        this.toast.error('Could not load the menu', apiErrorMessage(err));
+      }
     });
   }
 
-  loadCategories() {
-    this.productApi.getAllCategories().subscribe({
-      next: (r: any) => { this.categories = r?.data || []; },
-      error: () => {}
+  onSearchInput() {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => { this.page = 1; this.loadProducts(); }, 300);
+  }
+
+  onCategoryFilter() {
+    this.page = 1;
+    this.loadProducts();
+  }
+
+  prev() { if (this.page > 1) { this.page--; this.loadProducts(); } }
+  next() { if (this.page < this.totalPages) { this.page++; this.loadProducts(); } }
+
+  /** Sold out for today / back on sale. Anyone at the counter may do this. */
+  toggleAvailability(p: MenuProduct) {
+    if (this.togglingId) return;
+    this.togglingId = p.id;
+    const next = !p.is_available;
+    this.api.setAvailability(p.id, next).subscribe({
+      next: () => {
+        this.togglingId = null;
+        p.is_available = next;
+        this.toast.success(next ? 'Back on sale' : 'Marked sold out', p.name);
+      },
+      error: err => {
+        this.togglingId = null;
+        this.toast.error('Could not change it', apiErrorMessage(err));
+      }
     });
   }
 
-  loadStockProducts() {
-    this.productApi.getStockDropDownItems().subscribe((r: any[]) => this.stockProducts = r);
-  }
-
-  /** Legacy modal — used only by edit() now. New product creation goes via the wizard. */
-  open() {
+  /* ══════════════ ADD / EDIT ══════════════ */
+  openCreate() {
     this.form = {
+      id: null,
       name: '',
-      price: 0,
-      category_id: null,
-      image_url: '',
-      stock_item_id: null,
-      stock_mode: 'none',
-      is_sellable: true,
+      category_id: this.categoryFilter ?? (this.categories[0]?.id ?? null),
+      price: null,
       is_manual_price: false,
-      is_active: true
-    };
-    this.recipeItems = [];
-    this.saveError = '';
-    this.loadStockProducts();
-    this.show = true;
-  }
-
-  /* ════════════════════════════════════════════════
-     PRODUCT CREATION WIZARD (4 steps)
-     1) Product details
-     2) Stock tracking mode
-     3) Stock item / Ingredients
-     4) Initial purchase (optional)
-     ════════════════════════════════════════════════ */
-  private blankWizardForm() {
-    return {
-      name: '',
-      category_id: null as number | null,
-      image_url: '',
       is_sellable: true,
-      is_manual_price: false,
-      price: null as number | null,
-      stock_mode: 'recipe' as 'none' | 'direct' | 'recipe',
-      is_active: true
+      is_available: true,
+      shortcut_key: '',
+      image_url: '',
     };
+    this.formError = '';
+    this.addons = [];
+    if (!this.categories.length) this.loadCategories();
   }
 
-  private blankIngredient(): WizardIngredient {
-    return {
-      stock_item_id: null,
-      used_qty: 1,
-      new_name: '',
-      new_base_unit: 'pcs',
-      new_unit_label: 'pcs',  // kept identical to base_unit so packs × qty/pack stays consistent
-      new_unit_value: 1,      // 1 = no internal unit conversion; pack count comes from the purchase
-      new_min_qty: 0,
-      created_id: null
+  openEdit(p: MenuProduct) {
+    this.form = {
+      id: p.id,
+      name: p.name,
+      category_id: p.category_id,
+      price: p.is_manual_price && !Number(p.price) ? null : Number(p.price),
+      is_manual_price: !!p.is_manual_price,
+      is_sellable: p.is_sellable !== false,
+      is_available: p.is_available !== false,
+      shortcut_key: p.shortcut_key || '',
+      image_url: p.image_url || '',
     };
+    this.formError = '';
+    this.resetAddonForm();
+    this.loadAddons(p.id);
   }
 
-  openWizard() {
-    this.wizardOpen      = true;
-    this.wizardStep      = 1;
-    this.wizardSaving    = false;
-    this.wizardError     = '';
-    this.wizardProductId = null;
-    this.wizardForm      = this.blankWizardForm();
-    this.wizardIngredients = [this.blankIngredient()];
-    this.wizardPurchases = [];
-    this.loadStockProducts();
+  closeForm() {
+    if (this.saving) return;
+    this.form = null;
+    this.addons = [];
   }
 
-  closeWizard() {
-    this.wizardOpen = false;
-    this.wizardSaving = false;
-    this.wizardError = '';
-  }
-
-  /* ── step nav ── */
-  goNext() {
-    const v = this.validateStep();
-    if (v) { this.wizardError = v; return; }
-    this.wizardError = '';
-    if (this.wizardStep === 4) { this.finishWizard(); return; }
-    this.wizardStep = (this.wizardStep + 1) as 1 | 2 | 3 | 4;
-    // When entering step 4, seed purchase rows from ingredients (one per ingredient)
-    if (this.wizardStep === 4) this.seedPurchases();
-  }
-
-  goBack() {
-    if (this.wizardStep === 1) return;
-    this.wizardError = '';
-    this.wizardStep = (this.wizardStep - 1) as 1 | 2 | 3 | 4;
-  }
-
-  private validateStep(): string {
-    const f = this.wizardForm;
-    if (this.wizardStep === 1) {
-      if (!f.name?.trim())                                            return 'Product name is required';
-      if (!f.category_id)                                             return 'Please select a category';
-      if (f.is_sellable && !f.is_manual_price && !(f.price > 0))      return 'Price must be greater than 0';
+  private validate(f: ProductForm): string {
+    if (!f.name.trim()) return 'Give the item a name.';
+    if (!f.category_id) return 'Choose a category (add one under Categories first).';
+    if (!f.is_manual_price) {
+      if (f.price === null || f.price === undefined || String(f.price) === '') return 'Enter the price, or tick "Price is typed at the counter".';
+      if (Number(f.price) < 0 || !isFinite(Number(f.price))) return 'The price cannot be negative.';
     }
-    if (this.wizardStep === 2) {
-      if (!['none', 'direct', 'recipe'].includes(f.stock_mode))       return 'Choose a stock tracking mode';
-    }
-    if (this.wizardStep === 3) {
-      if (f.stock_mode === 'direct') {
-        const ing = this.wizardIngredients[0];
-        if (!ing) return 'Add a stock item';
-        if (!ing.stock_item_id && !ing.new_name?.trim())              return 'Pick an existing stock item or enter a name to create one';
-      }
-      if (f.stock_mode === 'recipe') {
-        if (!this.wizardIngredients.length)                           return 'Add at least one ingredient';
-        for (let i = 0; i < this.wizardIngredients.length; i++) {
-          const r = this.wizardIngredients[i];
-          if (!r.stock_item_id && !r.new_name?.trim())                return `Ingredient ${i + 1}: pick an item or enter a name`;
-          if (!r.used_qty || r.used_qty <= 0)                         return `Ingredient ${i + 1}: enter qty per sale`;
-        }
-      }
-    }
-    if (this.wizardStep === 4) {
-      // Purchases are optional. If a row has qty or price, require both.
-      for (let i = 0; i < this.wizardPurchases.length; i++) {
-        const p = this.wizardPurchases[i];
-        const touched = p.qty || p.purchase_price;
-        if (!touched) continue;
-        if (!p.qty || p.qty <= 0)                              return `Purchase ${i + 1}: enter quantity`;
-        if (p.purchase_price == null || p.purchase_price < 0)  return `Purchase ${i + 1}: enter price`;
-        if (p.showBreakdown) {
-          if (!p.packs || p.packs <= 0)                        return `Purchase ${i + 1}: enter number of packs`;
-          if (!p.qty_per_pack || p.qty_per_pack <= 0)          return `Purchase ${i + 1}: enter qty per pack`;
-        }
-      }
-    }
+    const key = f.shortcut_key.trim().toLowerCase();
+    if (key && !SHORTCUT_RX.test(key)) return 'Shortcut code: up to 10 letters or digits, no spaces.';
     return '';
   }
 
-  /* ── step 2 helpers ── */
-  setWizardMode(m: 'none' | 'direct' | 'recipe') {
-    this.wizardForm.stock_mode = m;
-    if (m === 'none') {
-      this.wizardIngredients = [];
-    } else if (m === 'direct') {
-      this.wizardIngredients = [this.blankIngredient()];
-    } else {
-      if (!this.wizardIngredients.length) this.wizardIngredients = [this.blankIngredient()];
-    }
-  }
+  save() {
+    const f = this.form;
+    if (!f || this.saving) return;
+    const problem = this.validate(f);
+    if (problem) { this.formError = problem; return; }
 
-  /* ── step 3 helpers ── */
-  addIngredient() { this.wizardIngredients.push(this.blankIngredient()); }
-  removeIngredient(i: number) {
-    if (this.wizardIngredients.length <= 1) return;
-    this.wizardIngredients.splice(i, 1);
-  }
+    const body: ProductPayload = {
+      name: f.name.trim(),
+      category_id: f.category_id,
+      price: f.is_manual_price && (f.price === null || String(f.price) === '') ? null : Number(f.price),
+      is_manual_price: f.is_manual_price,
+      is_sellable: f.is_sellable,
+      is_available: f.is_available,
+      shortcut_key: f.shortcut_key.trim().toLowerCase() || null,
+      image_url: f.image_url.trim() || null,
+    };
 
-  /* When the user picks an existing item, clear the "create new" fields. */
-  onIngredientSelect(ing: WizardIngredient) {
-    if (ing.stock_item_id) {
-      ing.new_name = '';
-    }
-  }
-  /* Inverse: typing a name clears any existing selection. */
-  onNewNameChange(ing: WizardIngredient) {
-    if (ing.new_name?.trim()) {
-      ing.stock_item_id = null;
-    }
-  }
-
-  /* ── step 4 helpers ── */
-  private seedPurchases() {
-    if (this.wizardForm.stock_mode === 'none') {
-      this.wizardPurchases = [];
-      return;
-    }
-    // One purchase row per unique ingredient (preserve old rows if re-entering step 4)
-    const newRows: WizardPurchase[] = this.wizardIngredients.map((_, idx) => {
-      const existing = this.wizardPurchases[idx];
-      return existing || {
-        ingredient_index: idx,
-        qty: null, showBreakdown: false, packs: null, qty_per_pack: null,
-        purchase_price: null, expiry_date: '', supplier: '', batch_no: '', notes: '',
-        saved: false
-      };
-    });
-    this.wizardPurchases = newRows;
-  }
-
-  recomputePurchaseQty(p: WizardPurchase) {
-    const packs   = Number(p.packs);
-    const perPack = Number(p.qty_per_pack);
-    if (packs > 0 && perPack > 0) {
-      p.qty = Math.round(packs * perPack * 1000) / 1000;
-    }
-  }
-
-  togglePurchaseBreakdown(p: WizardPurchase) {
-    p.showBreakdown = !p.showBreakdown;
-    if (!p.showBreakdown) { p.packs = null; p.qty_per_pack = null; }
-  }
-
-  ingredientLabel(i: number): string {
-    const ing = this.wizardIngredients[i];
-    if (!ing) return '';
-    if (ing.stock_item_id) {
-      const found = this.stockProducts.find(s => Number(s.id) === Number(ing.stock_item_id));
-      return found?.name || `Item #${ing.stock_item_id}`;
-    }
-    return ing.new_name?.trim() || `New item ${i + 1}`;
-  }
-
-  ingredientUnitLabel(i: number): string {
-    const ing = this.wizardIngredients[i];
-    if (!ing) return '';
-    if (ing.stock_item_id) {
-      const found = this.stockProducts.find(s => Number(s.id) === Number(ing.stock_item_id));
-      return found?.unit_label || found?.base_unit || '';
-    }
-    return ing.new_unit_label || ing.new_base_unit || '';
-  }
-
-  /* ── final commit ── */
-  async finishWizard() {
-    if (this.wizardSaving) return;
-    this.wizardSaving = true;
-    this.wizardError  = '';
-
-    try {
-      // 1) Create the product (idempotent — skip if already created on a prior retry)
-      if (!this.wizardProductId) {
-        const p = await this.createProductFromWizard();
-        this.wizardProductId = p;
-      }
-
-      // 2) For ingredients with no stock_item_id, create the stock item now.
-      for (const ing of this.wizardIngredients) {
-        if (!ing.stock_item_id && !ing.created_id && ing.new_name?.trim()) {
-          const created = await this.createStockItemFromWizard(ing);
-          ing.created_id = created;
-          ing.stock_item_id = created;
-        } else if (ing.created_id && !ing.stock_item_id) {
-          ing.stock_item_id = ing.created_id;
+    this.saving = true;
+    this.formError = '';
+    const req: Observable<{ success: boolean; product?: MenuProduct }> =
+      f.id ? this.api.productUpdate(f.id, body) : this.api.productCreate(body);
+    req.subscribe({
+      next: res => {
+        this.saving = false;
+        const created = !f.id;
+        this.toast.success(created ? 'Item added' : 'Item saved', body.name);
+        if (created && res?.product?.id) {
+          // Stay open so add-ons can be added straight away.
+          this.form = { ...f, id: res.product.id };
+          this.addons = [];
+          this.resetAddonForm();
+        } else {
+          this.form = null;
         }
+        this.loadProducts();
+        this.loadCategories();
+      },
+      error: err => {
+        this.saving = false;
+        this.formError = apiErrorMessage(err, 'Could not save the item');
       }
-
-      // 3) Wire the product to the stock items based on mode.
-      const mode = this.wizardForm.stock_mode;
-      if (mode === 'direct') {
-        const ing = this.wizardIngredients[0];
-        await this.updateProductStockItem(this.wizardProductId!, ing.stock_item_id);
-        await this.saveProductRecipe(this.wizardProductId!, []);  // ensure no stale recipe
-      } else if (mode === 'recipe') {
-        await this.updateProductStockItem(this.wizardProductId!, null);
-        await this.saveProductRecipe(
-          this.wizardProductId!,
-          this.wizardIngredients.map(ing => ({
-            stock_item_id: ing.stock_item_id!,
-            used_qty: Number(ing.used_qty)
-          }))
-        );
-      } else {
-        // none: clear any link
-        await this.updateProductStockItem(this.wizardProductId!, null);
-        await this.saveProductRecipe(this.wizardProductId!, []);
-      }
-
-      // 4) Save initial purchases (skip already-saved + skip empty rows).
-      for (const purchase of this.wizardPurchases) {
-        if (purchase.saved) continue;
-        if (!purchase.qty || purchase.qty <= 0) continue;
-        if (purchase.purchase_price == null || purchase.purchase_price < 0) continue;
-        const ing = this.wizardIngredients[purchase.ingredient_index];
-        if (!ing?.stock_item_id) continue;
-        await this.saveInitialPurchase(ing.stock_item_id, purchase);
-        purchase.saved = true;
-      }
-
-      // Done
-      this.wizardSaving = false;
-      this.closeWizard();
-      this.loadProducts();
-    } catch (err: any) {
-      this.wizardSaving = false;
-      this.wizardError = err?.error?.msg || err?.error?.message || err?.message || 'Save failed — fix the issue and click Finish again';
-    }
-  }
-
-  private createProductFromWizard(): Promise<number> {
-    const f = this.wizardForm;
-    const payload: any = {
-      name: f.name.trim(),
-      category_id: f.category_id,
-      price: f.is_manual_price ? 0 : Number(f.price) || 0,
-      image_url: f.image_url || '',
-      is_sellable: !!f.is_sellable,
-      is_manual_price: !!f.is_manual_price,
-      is_active: true
-    };
-    return new Promise<number>((resolve, reject) => {
-      this.productApi.productCreate(payload).subscribe({
-        next: (res: any) => {
-          const id = res?.product?.id || res?.id;
-          if (!id) return reject({ message: 'Product create returned no id' });
-          resolve(Number(id));
-        },
-        error: reject
-      });
     });
   }
 
-  private createStockItemFromWizard(ing: WizardIngredient): Promise<number> {
-    // Force unit_label = base_unit and unit_value = 1 so the per-purchase
-    // "packs × qty/pack" math is the source of truth (no double-conversion).
-    const unit = ing.new_base_unit || 'pcs';
-    const payload = {
-      name:        ing.new_name.trim(),
-      category_id: null,
-      base_unit:   unit,
-      unit_label:  unit,
-      unit_value:  1,
-      min_qty:     Number(ing.new_min_qty) || 0
-    };
-    return new Promise<number>((resolve, reject) => {
-      this.stockApi.createStockItem(payload).subscribe({
-        next: (res: any) => {
-          const id = res?.item?.id || res?.id || res?.data?.id;
-          if (!id) return reject({ message: `Stock item create returned no id for ${ing.new_name}` });
-          resolve(Number(id));
-        },
-        error: reject
-      });
-    });
-  }
-
-  private updateProductStockItem(productId: number, stockItemId: number | null): Promise<void> {
-    const f = this.wizardForm;
-    const payload = {
-      name: f.name.trim(),
-      category_id: f.category_id,
-      price: f.is_manual_price ? 0 : Number(f.price) || 0,
-      image_url: f.image_url || '',
-      is_sellable: !!f.is_sellable,
-      is_manual_price: !!f.is_manual_price,
-      is_active: true,
-      stock_item_id: stockItemId
-    };
-    return new Promise<void>((resolve, reject) => {
-      this.productApi.productUpdate(productId, payload).subscribe({
-        next: () => resolve(),
-        error: reject
-      });
-    });
-  }
-
-  private saveProductRecipe(productId: number, items: { stock_item_id: number; used_qty: number }[]): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-      this.productApi.saveRecipe({ sale_product_id: productId, items }).subscribe({
-        next: () => resolve(),
-        error: reject
-      });
-    });
-  }
-
-  private saveInitialPurchase(stockItemId: number, p: WizardPurchase): Promise<void> {
-    const breakdown = (p.showBreakdown && p.packs && p.qty_per_pack)
-      ? `${p.packs} × ${p.qty_per_pack} packs`
-      : null;
-    const baseNotes  = (p.notes || '').trim();
-    const finalNotes = breakdown
-      ? (baseNotes ? `${baseNotes} (${breakdown})` : breakdown)
-      : (baseNotes || undefined);
-
-    const payload: any = {
-      stock_item_id:  stockItemId,
-      purchase_date:  new Date().toISOString().split('T')[0],
-      supplier:       p.supplier || undefined,
-      qty:            Number(p.qty),
-      purchase_price: Number(p.purchase_price),
-      expiry_date:    p.expiry_date || undefined,
-      batch_no:       p.batch_no    || undefined,
-      notes:          finalNotes
-    };
-    return new Promise<void>((resolve, reject) => {
-      this.stockApi.addEntry(payload).subscribe({
-        next: () => resolve(),
-        error: reject
-      });
-    });
-  }
-
-  close() {
-    this.show = false;
-    this.saving = false;
-    this.saveError = '';
-    this.addons = [];
+  /* ══════════════ ADD-ONS ══════════════ */
+  private resetAddonForm() {
+    this.addonName = '';
+    this.addonPrice = null;
     this.addonError = '';
   }
 
   loadAddons(productId: number) {
-    this.productApi.getAddons(productId).subscribe({
-      next: (res) => { this.addons = res; },
-      error: () => { this.addons = []; }
+    this.addonsLoading = true;
+    this.api.getAddons(productId).subscribe({
+      next: res => { this.addons = res || []; this.addonsLoading = false; },
+      error: () => { this.addons = []; this.addonsLoading = false; }
     });
   }
 
   addAddon() {
-    if (!this.form.id) return;
-    if (!this.addonForm.name?.trim()) { this.addonError = 'Name is required'; return; }
-    if (this.addonForm.price == null || this.addonForm.price < 0) { this.addonError = 'Price must be ≥ 0'; return; }
+    const id = this.form?.id;
+    if (!id || this.addonSaving) return;
+    const name = this.addonName.trim();
+    const price = Number(this.addonPrice);
+    if (!name) { this.addonError = 'Name the add-on (e.g. Extra shot).'; return; }
+    if (this.addonPrice === null || String(this.addonPrice) === '' || !isFinite(price) || price < 0) {
+      this.addonError = 'Enter the add-on price (0 or more).';
+      return;
+    }
     this.addonSaving = true;
-    this.addonError  = '';
-    this.productApi.createAddon(this.form.id, {
-      name:  this.addonForm.name.trim(),
-      price: Number(this.addonForm.price)
-    }).subscribe({
-      next: () => {
-        this.addonForm = { name: '', price: null };
-        this.addonSaving = false;
-        this.loadAddons(this.form.id);
-      },
-      error: (err) => {
-        this.addonSaving = false;
-        this.addonError  = err.error?.message || 'Failed to save add-on';
-      }
-    });
-  }
-
-  removeAddon(addonId: number) {
-    if (!confirm('Delete this add-on?')) return;
-    this.productApi.deleteAddon(addonId).subscribe({
-      next: () => this.loadAddons(this.form.id),
-      error: () => alert('Failed to delete add-on')
-    });
-  }
-
-  edit(p: any) {
-    this.loadStockProducts();
-    this.saveError = '';
-    this.addons    = [];
-    this.addonForm = { name: '', price: null };
     this.addonError = '';
-
-    const isSellable    = p.is_sellable    === true || p.is_sellable    === 'true';
-    const isManualPrice = p.is_manual_price === true || p.is_manual_price === 'true';
-    const hasRecipe     = Number(p.recipe_count) > 0;
-    const stockMode     = hasRecipe ? 'recipe' : (p.stock_item_id ? 'direct' : 'none');
-
-    this.form = {
-      ...p,
-      category_id:     p.category_id     ? Number(p.category_id)     : null,
-      stock_item_id:   p.stock_item_id   ? Number(p.stock_item_id)   : null,
-      is_sellable:     isSellable,
-      is_manual_price: isManualPrice,
-      stock_mode:      stockMode
-    };
-
-    this.recipeItems = [];
-    if (isSellable && hasRecipe) {
-      this.productApi.getRecipeByProduct(p.id).subscribe({
-        next: (res: any) => {
-          const items = Array.isArray(res) ? res : (res?.data || []);
-          this.recipeItems = items.map((r: any) => ({
-            stock_item_id: r.stock_item_id ? Number(r.stock_item_id) : null,
-            used_qty: r.used_qty
-          }));
-        },
-        error: () => { this.recipeItems = []; }
-      });
-    }
-
-    this.loadAddons(p.id);
-    this.show = true;
-  }
-
-  setStockMode(mode: 'none' | 'direct' | 'recipe') {
-    this.form.stock_mode = mode;
-    if (mode !== 'direct')  this.form.stock_item_id = null;
-    if (mode !== 'recipe')  this.recipeItems = [];
-  }
-
-  addRecipe() {
-    this.recipeItems.push({ stock_item_id: null, used_qty: 1 });
-  }
-
-  removeRecipe(i: number) {
-    this.recipeItems.splice(i, 1);
-  }
-
-  save() {
-    if (!this.form.name?.trim())    { this.saveError = 'Product name is required'; return; }
-    if (!this.form.category_id)     { this.saveError = 'Please select a category'; return; }
-    if (this.form.is_sellable && !this.form.is_manual_price && !(this.form.price > 0)) {
-      this.saveError = 'Price must be greater than 0'; return;
-    }
-    if (this.saving) return;
-
-    this.saveError = '';
-    this.saving = true;
-
-    const { stock_mode, ...formData } = this.form;
-    const payload = { ...formData };
-    const req = this.form.id
-      ? this.productApi.productUpdate(this.form.id, payload)
-      : this.productApi.productCreate(payload);
-
-    req.subscribe({
-      next: (res: any) => {
-        const productId = this.form.id || res?.product?.id || res?.id;
-        const shouldSaveRecipe = productId && this.form.is_sellable;
-
-        if (shouldSaveRecipe) {
-          /* Always call saveRecipe — sends empty array to clear when switching away from recipe mode */
-          this.productApi.saveRecipe({
-            sale_product_id: productId,
-            items: this.form.stock_mode === 'recipe' ? this.recipeItems : []
-          }).subscribe({
-            next: () => { this.close(); this.loadProducts(); },
-            error: (err: any) => {
-              this.saving = false;
-              this.saveError = err.error?.msg || err.error?.message || 'Failed to save recipe';
-            }
-          });
-        } else {
-          this.close();
-          this.loadProducts();
-        }
+    this.api.createAddon(id, { name, price }).subscribe({
+      next: a => {
+        this.addonSaving = false;
+        this.addons = [...this.addons, a];
+        this.resetAddonForm();
+        this.bumpAddonCount(id, 1);
       },
-      error: (err: any) => {
-        this.saving = false;
-        this.saveError = err.error?.msg || err.error?.message || 'Failed to save product';
+      error: err => {
+        this.addonSaving = false;
+        this.addonError = apiErrorMessage(err, 'Could not add it');
       }
     });
   }
 
-  remove(id: number) {
-    if (!confirm('Delete product?')) return;
-    this.productApi.productDelete(id)
-      .subscribe(() => this.loadProducts());
+  removeAddon(a: ProductAddon) {
+    const id = this.form?.id;
+    if (!id) return;
+    this.api.deleteAddon(a.id).subscribe({
+      next: () => {
+        this.addons = this.addons.filter(x => x.id !== a.id);
+        this.bumpAddonCount(id, -1);
+      },
+      error: err => this.toast.error('Could not remove the add-on', apiErrorMessage(err))
+    });
   }
 
-onSearchChange() {
-  this.page = 1;
-  this.loadProducts();
-}
+  private bumpAddonCount(productId: number, delta: number) {
+    const p = this.products.find(x => x.id === productId);
+    if (p) p.addon_count = Math.max(0, (Number(p.addon_count) || 0) + delta);
+  }
 
-onCategoryChange() {
-  this.page = 1;
-  this.loadProducts();
-}
-changePage(p: number) {
-  if (p < 1 || p > this.totalPages) return;
-  this.page = p;
-  this.loadProducts();
-}
+  /* ══════════════ DELETE ══════════════ */
+  askDelete(p: MenuProduct) { this.deleteTarget = p; }
+  closeDelete() { if (!this.deleting) this.deleteTarget = null; }
 
+  confirmDelete() {
+    const p = this.deleteTarget;
+    if (!p || this.deleting) return;
+    this.deleting = true;
+    this.api.productDelete(p.id).subscribe({
+      next: () => {
+        this.deleting = false;
+        this.deleteTarget = null;
+        this.toast.success('Item removed from the menu', p.name);
+        this.loadProducts();
+        this.loadCategories();
+      },
+      error: err => {
+        this.deleting = false;
+        this.toast.error('Could not remove it', apiErrorMessage(err));
+      }
+    });
+  }
 
+  /* ══════════════ CATEGORIES ══════════════ */
+  loadCategories() {
+    this.loadingCategories = true;
+    this.api.getAllCategories().subscribe({
+      next: res => { this.categories = res?.data || []; this.loadingCategories = false; },
+      error: err => {
+        this.loadingCategories = false;
+        this.toast.error('Could not load categories', apiErrorMessage(err));
+      }
+    });
+  }
+
+  addCategory() {
+    const name = this.newCategory.trim();
+    if (!name || this.savingCategory) return;
+    this.savingCategory = true;
+    this.categoryError = '';
+    this.api.createCategory(name).subscribe({
+      next: () => {
+        this.savingCategory = false;
+        this.newCategory = '';
+        this.toast.success('Category added', name);
+        this.loadCategories();
+      },
+      error: err => {
+        this.savingCategory = false;
+        this.categoryError = apiErrorMessage(err, 'Could not add the category');
+      }
+    });
+  }
+
+  startRename(c: Category) {
+    this.renameId = c.id;
+    this.renameValue = c.name;
+    this.categoryError = '';
+  }
+
+  cancelRename() { this.renameId = null; }
+
+  saveRename(c: Category) {
+    const name = this.renameValue.trim();
+    if (!name || name === c.name) { this.renameId = null; return; }
+    this.api.renameCategory(c.id, name).subscribe({
+      next: () => {
+        this.renameId = null;
+        c.name = name;
+        this.toast.success('Category renamed', name);
+        this.loadProducts();
+      },
+      error: err => { this.categoryError = apiErrorMessage(err, 'Could not rename it'); }
+    });
+  }
+
+  deleteCategory(c: Category) {
+    if (c.product_count) {
+      this.categoryError = `“${c.name}” still has ${c.product_count} item(s). Move or remove them first.`;
+      return;
+    }
+    if (typeof window !== 'undefined' && !window.confirm(`Delete the category “${c.name}”?`)) return;
+    this.api.deleteCategory(c.id).subscribe({
+      next: () => {
+        this.toast.success('Category deleted', c.name);
+        if (this.categoryFilter === c.id) this.categoryFilter = null;
+        this.loadCategories();
+      },
+      error: err => { this.categoryError = apiErrorMessage(err, 'Could not delete it'); }
+    });
+  }
+
+  /* ── helpers ── */
+  priceLabel(p: MenuProduct): string {
+    if (p.is_manual_price && !Number(p.price)) return 'Typed at counter';
+    return '₹' + Number(p.price).toFixed(2).replace(/\.00$/, '');
+  }
+
+  trackById(_: number, x: { id: number }) { return x.id; }
 }

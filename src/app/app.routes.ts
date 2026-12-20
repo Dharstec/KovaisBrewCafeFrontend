@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, adminGuard } from './core/auth.guard';
+import { authGuard, adminGuard, managerGuard } from './core/auth.guard';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'login', pathMatch: 'full' },
@@ -51,35 +51,6 @@ export const routes: Routes = [
         .then(m => m.ProductsPage)
   },
 
-  /* 🔒 ADMIN ONLY */
-  {
-    path: 'attendance',
-    canActivate: [authGuard, adminGuard],
-    loadComponent: () =>
-      import('./features/attendance/attendance.page')
-        .then(m => m.AttendancePage)
-  },
-
-  {
-    path: 'advance',
-    canActivate: [authGuard, adminGuard],
-    loadComponent: () =>
-      import('./features/advance/employee-advance.page')
-        .then(m => m.EmployeeAdvancePage)
-  },
-  {
-    path: 'stock',
-    canActivate: [authGuard],
-    loadComponent: () =>
-      import('./features/stock/stock.page')
-        .then(m => m.StockPage)
-  },
-  /* Legacy bookmark — redirect to merged stock page (defaults to Daily Count tab) */
-  {
-    path: 'stock-count',
-    redirectTo: 'stock',
-    pathMatch: 'full'
-  },
   {
     path: 'coupons',
     canActivate: [authGuard],
@@ -87,6 +58,7 @@ export const routes: Routes = [
       import('./features/coupon/coupon-list.page')
         .then(m => m.CouponListPage)
   },
+
   {
     path: 'expenses',
     canActivate: [authGuard],
@@ -95,40 +67,31 @@ export const routes: Routes = [
         .then(m => m.SpendPage)
   },
 
-  /* 📊 REPORTS — Admin only */
+  /* 🧾 DAY CLOSE (Z report) — everyone at the till */
+  {
+    path: 'day-close',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/day-close/day-close.page')
+        .then(m => m.DayClosePage)
+  },
+
+  /* ⚙️ SETTINGS — printer (this device), receipt (admin), password */
+  {
+    path: 'settings',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/settings/settings.page')
+        .then(m => m.SettingsPage)
+  },
+
+  /* 📊 REPORTS — Admin / Manager */
   {
     path: 'reports',
-    canActivate: [authGuard, adminGuard],
+    canActivate: [authGuard, managerGuard],
     loadComponent: () =>
       import('./features/reports/reports.page')
         .then(m => m.ReportsPage)
-  },
-
-  /* 👥 EMPLOYEES — Admin only */
-  {
-    path: 'employees',
-    canActivate: [authGuard, adminGuard],
-    loadComponent: () =>
-      import('./features/employees/employees.page')
-        .then(m => m.EmployeesPage)
-  },
-
-  /* 🎯 BUSINESS TARGETS — Admin only */
-  {
-    path: 'targets',
-    canActivate: [authGuard, adminGuard],
-    loadComponent: () =>
-      import('./features/targets/targets.page')
-        .then(m => m.TargetsPage)
-  },
-
-  /* 💰 SALARY — Admin only */
-  {
-    path: 'salary',
-    canActivate: [authGuard, adminGuard],
-    loadComponent: () =>
-      import('./features/salary/salary.page')
-        .then(m => m.SalaryPage)
   },
 
   /* 👤 USER MANAGEMENT — Admin only */
@@ -138,6 +101,16 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/users/users.page')
         .then(m => m.UsersPage)
-  }
+  },
 
+  /* Removed modules (stock, HR): old bookmarks land on the dashboard */
+  { path: 'stock',       redirectTo: 'dashboard' },
+  { path: 'stock-count', redirectTo: 'dashboard' },
+  { path: 'targets',     redirectTo: 'dashboard' },
+  { path: 'attendance',  redirectTo: 'dashboard' },
+  { path: 'advance',     redirectTo: 'dashboard' },
+  { path: 'employees',   redirectTo: 'dashboard' },
+  { path: 'salary',      redirectTo: 'dashboard' },
+
+  { path: '**', redirectTo: 'dashboard' }
 ];
