@@ -72,21 +72,19 @@
   <!-- ── Right Section ── -->
   <div class="topbar-right">
 
-    <!-- Shop switcher (Admin only) — compact -->
-    <div *ngIf="isAdmin && shops.length > 1" class="shop-switcher-wrap" style="position:relative;flex-shrink:0"
-         (click)="$event.stopPropagation()">
-      <button (click)="toggleShopMenu()" title="Switch shop"
-              style="display:flex;align-items:center;gap:4px;padding:6px 10px;background:rgba(249,115,22,0.15);border:1px solid rgba(249,115,22,0.4);border-radius:8px;color:#fed7aa;font-weight:600;cursor:pointer;font-size:12px;white-space:nowrap">
-        🏪 S{{ currentShopId }}
-        <svg style="width:12px;height:12px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+    <!-- Shop switcher (admins with more than one shop) -->
+    <div *ngIf="isAdmin && shops.length > 1" class="shop-switcher-wrap" (click)="$event.stopPropagation()">
+      <button type="button" class="shop-trigger" [class.active]="shopMenuOpen" (click)="toggleShopMenu()"
+              [title]="'Shop: ' + currentShopName + ' (click to switch)'" aria-haspopup="true" [attr.aria-expanded]="shopMenuOpen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v1.5a3 3 0 01-6 0 3 3 0 01-6 0 3 3 0 01-6 0z"/><path d="M5 13v7h14v-7"/></svg>
+        <span class="shop-name">{{ currentShopName }}</span>
+        <svg class="chevron" [class.rotated]="shopMenuOpen" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
       </button>
-      <div *ngIf="shopMenuOpen"
-           style="position:absolute;top:100%;right:0;margin-top:6px;background:#1e293b;border:1px solid rgba(255,255,255,0.1);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.5);min-width:170px;z-index:600;overflow:hidden">
-        <button *ngFor="let s of shops" (click)="switchShop(s.id)"
-                [style.background]="s.id === currentShopId ? 'rgba(249,115,22,0.2)' : 'transparent'"
-                [style.color]="s.id === currentShopId ? '#fed7aa' : '#f1f5f9'"
-                style="display:block;width:100%;text-align:left;padding:10px 14px;border:none;cursor:pointer;font-weight:500;font-size:13px">
-          {{ s.id === currentShopId ? '✓ ' : '' }}{{ s.name }}
+      <div class="shop-menu" *ngIf="shopMenuOpen">
+        <div class="shop-menu__title">Switch shop</div>
+        <button type="button" *ngFor="let s of shops" (click)="switchShop(s.id)" [class.current]="s.id === currentShopId">
+          <span>{{ s.name }}</span>
+          <svg *ngIf="s.id === currentShopId" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
         </button>
       </div>
     </div>

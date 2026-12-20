@@ -152,7 +152,8 @@
 .ui-empty.small { padding: 8px; font-size: 12px; }
 
 @media (max-width: 640px) {
-  .row-actions .btn + .btn { margin-left: 0; margin-top: 4px; }
-  .row-actions { display: flex; flex-direction: column; align-items: flex-end; }
+  .item-cell { min-width: 0; }
+  .row-actions .btn + .btn { margin-left: 0; }
+  .row-off { background: #fafafa; }
   .addon-add { flex-wrap: wrap; }
 }

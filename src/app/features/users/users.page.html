@@ -24,7 +24,7 @@
     <!-- Toolbar -->
     <div class="up-toolbar">
       <button (click)="toggleCreate()" class="up-btn up-btn--primary">
-        {{ showCreateForm ? '✕ Cancel' : '+ Create User' }}
+        {{ showCreateForm ? 'Cancel' : '+ Create user' }}
       </button>
     </div>
 
@@ -84,7 +84,7 @@
     <div *ngIf="usersLoading" class="up-loading">Loading…</div>
 
     <div *ngIf="!usersLoading" class="up-table-wrap">
-      <table class="up-table up-table--users">
+      <table class="up-table up-table--users ui-stack">
         <thead>
           <tr>
             <th>#</th>
@@ -101,13 +101,13 @@
 
             <!-- VIEW ROW -->
             <tr *ngIf="editingUserId !== u.id" class="up-row" [class.up-row--me]="u.id === currentUserId">
-              <td class="up-muted">{{ u.id }}</td>
-              <td class="up-strong">
+              <td class="up-muted cell-wide-only">{{ u.id }}</td>
+              <td class="up-strong cell-main">
                 {{ u.user_name }}
                 <span *ngIf="u.id === currentUserId" class="up-badge-you">YOU</span>
               </td>
-              <td class="up-text">{{ u.email }}</td>
-              <td>
+              <td class="up-text" data-label="Email">{{ u.email }}</td>
+              <td class="cell-end">
                 <span class="up-role-badge"
                       [class.up-role-badge--admin]="u.role_type==='Admin'"
                       [class.up-role-badge--manager]="u.role_type==='Manager'"
@@ -115,9 +115,9 @@
                   {{ u.role_type }}
                 </span>
               </td>
-              <td class="up-text">{{ u.shop_name || '— (All shops)' }}</td>
-              <td class="up-muted">{{ fmtDate(u.created_at) }}</td>
-              <td>
+              <td class="up-text" data-label="Shop">{{ u.shop_name || '— (All shops)' }}</td>
+              <td class="up-muted" data-label="Created">{{ fmtDate(u.created_at) }}</td>
+              <td class="cell-actions">
                 <button (click)="startEdit(u)" class="up-btn up-btn--edit">
                   Edit
                 </button>
@@ -137,7 +137,7 @@
               <td>
                 <input type="text" [(ngModel)]="editForm.user_name" class="up-input up-input--sm"/>
               </td>
-              <td class="up-text-dim">{{ u.email }}</td>
+              <td class="up-text-dim" data-label="Email">{{ u.email }}</td>
               <td>
                 <select [(ngModel)]="editForm.role_id" class="up-input up-input--sm">
                   <option [ngValue]="null">Select…</option>

@@ -571,6 +571,60 @@ textarea.ui-input { height: auto; padding: 10px 12px; resize: vertical; line-hei
   .ui-stat__value { font-size: 19px; }
 }
 
+/* ── Tables that become one card per row on phones ──
+   Put .ui-stack on the <table>. On a phone:
+   .cell-main (the row's name) and .cell-end (amount or badge) share the first line,
+   a cell with data-label="…" shows as a "label … value" line,
+   .cell-foot and .cell-actions share the last line, .cell-wide-only is hidden. */
+@media (max-width: 640px) {
+  table.ui-stack { min-width: 0 !important; }
+  table.ui-stack > thead { display: none; }
+  table.ui-stack, table.ui-stack > tbody { display: block; width: 100%; }
+  table.ui-stack > tbody > tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    padding: 12px 14px !important;
+    border-bottom: 1px solid var(--color-border) !important;
+  }
+  table.ui-stack > tbody > tr:last-child { border-bottom: 0 !important; }
+  table.ui-stack > tbody > tr > td {
+    display: block;
+    flex: 1 1 100%;
+    min-width: 0;
+    padding: 0 !important;
+    border: 0 !important;
+    text-align: left !important;
+  }
+  table.ui-stack > tbody > tr > td.cell-main { flex: 1 1 0; order: -2; font-weight: 700; }
+  table.ui-stack > tbody > tr > td.cell-end  { flex: 0 0 auto; order: -1; text-align: right !important; }
+  table.ui-stack > tbody > tr > td[data-label] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+  }
+  table.ui-stack > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  table.ui-stack > tbody > tr > td.cell-foot { flex: 0 0 auto; }
+  table.ui-stack > tbody > tr > td.cell-actions {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-left: auto;
+  }
+  table.ui-stack > tbody > tr > td.cell-wide-only { display: none; }
+}
+
 /* ── Print Styles ── */
 @media print {
   app-topbar,

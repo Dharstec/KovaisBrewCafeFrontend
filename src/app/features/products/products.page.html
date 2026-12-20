@@ -36,7 +36,7 @@
     </div>
 
     <div class="ui-table-wrap">
-      <table class="ui-table menu-table">
+      <table class="ui-table menu-table ui-stack">
         <thead>
           <tr>
             <th>Item</th>
@@ -50,7 +50,7 @@
         </thead>
         <tbody>
           <tr *ngFor="let p of products; trackBy: trackById" [class.row-off]="!p.is_available">
-            <td>
+            <td class="cell-main">
               <div class="item-cell">
                 <img *ngIf="p.image_url" [src]="p.image_url" alt="" loading="lazy" class="item-thumb" />
                 <span *ngIf="!p.image_url" class="item-thumb item-thumb--blank">{{ p.name.charAt(0) }}</span>
@@ -63,18 +63,18 @@
                 </div>
               </div>
             </td>
-            <td class="muted">{{ p.category_name || '—' }}</td>
-            <td class="num"><b>{{ priceLabel(p) }}</b></td>
-            <td><code *ngIf="p.shortcut_key" class="shortcut">{{ p.shortcut_key }}</code><span *ngIf="!p.shortcut_key" class="muted">—</span></td>
-            <td><span class="muted" *ngIf="!p.addon_count">—</span><span class="ui-badge ui-badge--info" *ngIf="p.addon_count">{{ p.addon_count }}</span></td>
-            <td>
+            <td class="muted" data-label="Category">{{ p.category_name || '—' }}</td>
+            <td class="num cell-end"><b>{{ priceLabel(p) }}</b></td>
+            <td class="cell-wide-only"><code *ngIf="p.shortcut_key" class="shortcut">{{ p.shortcut_key }}</code><span *ngIf="!p.shortcut_key" class="muted">—</span></td>
+            <td class="cell-wide-only"><span class="muted" *ngIf="!p.addon_count">—</span><span class="ui-badge ui-badge--info" *ngIf="p.addon_count">{{ p.addon_count }}</span></td>
+            <td class="cell-foot">
               <button class="avail-toggle" [class.avail-toggle--off]="!p.is_available"
                       [disabled]="togglingId === p.id" (click)="toggleAvailability(p)"
                       [title]="p.is_available ? 'Mark sold out for today' : 'Put back on sale'">
                 <span class="avail-dot"></span>{{ p.is_available ? 'On sale' : 'Sold out' }}
               </button>
             </td>
-            <td *ngIf="canEdit" class="row-actions">
+            <td *ngIf="canEdit" class="row-actions cell-actions">
               <button class="btn btn-outline btn-sm" (click)="openEdit(p)">Edit</button>
               <button class="btn btn-ghost btn-sm danger" (click)="askDelete(p)" title="Remove from the menu">Remove</button>
             </td>

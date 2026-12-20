@@ -630,9 +630,9 @@ export class BillingPage implements OnInit, OnDestroy {
     this.resetCoupon();
   }
 
-  onImgError(event: Event) {
-    (event.target as HTMLImageElement).src = 'assets/NoImage.webp';
-  }
+  /** Items whose picture fails to load show as text tiles, like items without one. */
+  brokenImages = new Set<number>();
+  onImgError(p: BillingProduct) { this.brokenImages.add(p.id); }
 
   trackByLine(index: number, item: CartLine) { return `${index}:${item.productId ?? item.name}`; }
   trackByProduct(_: number, p: BillingProduct) { return p.id; }

@@ -121,7 +121,7 @@
             {{ b.payment_mode }}
           </span>
           <span class="discount-note" *ngIf="b.discount_amount">
-            &#127991; -&#8377;{{ b.discount_amount | number:'1.0-2' }}{{ b.coupon_code ? ' (' + b.coupon_code + ')' : '' }}
+            Discount −&#8377;{{ b.discount_amount | number:'1.0-2' }}{{ b.coupon_code ? ' (' + b.coupon_code + ')' : '' }}
           </span>
         </div>
       </div>
@@ -144,9 +144,9 @@
 
       <!-- META -->
       <div class="bc-meta">
-        <span *ngIf="b.completed_by_name || b.created_by_name">👤 {{ b.completed_by_name || b.created_by_name }}</span>
-        <span *ngIf="b.print_count">🖨 printed {{ b.print_count }}×</span>
-        <span *ngIf="b.cash_tendered">💵 received ₹{{ b.cash_tendered | number:'1.0-2' }}</span>
+        <span *ngIf="b.completed_by_name || b.created_by_name">By {{ b.completed_by_name || b.created_by_name }}</span>
+        <span *ngIf="b.print_count">Printed {{ b.print_count }}×</span>
+        <span *ngIf="b.cash_tendered">Cash received ₹{{ b.cash_tendered | number:'1.0-2' }}</span>
       </div>
 
       <!-- FOOTER -->

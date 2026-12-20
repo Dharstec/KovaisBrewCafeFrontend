@@ -19,9 +19,9 @@ $radius:  14px;
 // ═══════════════════════════════════════════
 .pnd {
   font-family: $font;
-  background: $bg;
-  padding: 24px 24px 60px;
-  min-height: 100vh;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px var(--page-padding) 60px;
 }
 
 // ═══════════════════════════════════════════
@@ -334,7 +334,7 @@ $radius:  14px;
 // ═══════════════════════════════════════════
 @media (max-width: 640px) {
   .pnd {
-    padding: 16px 16px 48px;
+    padding: 16px var(--page-padding) 48px;
   }
 
   .pnd-header {

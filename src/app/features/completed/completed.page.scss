@@ -19,9 +19,9 @@ $radius:  14px;
 // ═══════════════════════════════════════════
 .cmp {
   font-family: $font;
-  background: $bg;
-  padding: 24px 24px 60px;
-  min-height: 100vh;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px var(--page-padding) 60px;
 }
 
 // ═══════════════════════════════════════════
@@ -240,8 +240,7 @@ $radius:  14px;
   transition: transform 180ms ease, box-shadow 180ms ease;
 
   &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.10);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
   }
 }
 
@@ -256,6 +255,7 @@ $radius:  14px;
     display: flex;
     flex-direction: column;
     gap: 3px;
+    min-width: 0;
   }
 
   &__right {
@@ -263,6 +263,7 @@ $radius:  14px;
     flex-direction: column;
     align-items: flex-end;
     gap: 4px;
+    flex-shrink: 0;
   }
 }
 
@@ -288,10 +289,12 @@ $radius:  14px;
 }
 
 .bc-amount {
-  font-size: 22px;
+  font-size: 21px;
   font-weight: 800;
   color: $text1;
   letter-spacing: -0.5px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .pay-badge {
@@ -370,9 +373,9 @@ $radius:  14px;
 .btn-print {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 14px;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
   border-radius: 8px;
   border: 1.5px solid $accent;
   background: transparent;
@@ -393,13 +396,13 @@ $radius:  14px;
 .btn-edit-bill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 14px;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
   border-radius: 8px;
-  border: 1.5px solid #6366f1;
-  background: transparent;
-  color: #6366f1;
+  border: 1.5px solid $border;
+  background: $surface;
+  color: $text2;
   font-size: 12px;
   font-weight: 600;
   font-family: $font;
@@ -407,8 +410,8 @@ $radius:  14px;
   transition: background 150ms ease, color 150ms ease;
 
   &:hover {
-    background: #6366f1;
-    color: #fff;
+    border-color: $text3;
+    color: $text1;
   }
 }
 
@@ -416,9 +419,9 @@ $radius:  14px;
 .btn-delete-bill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 14px;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
   border-radius: 8px;
   border: 1.5px solid #fca5a5;
   background: #fef2f2;
@@ -824,23 +827,35 @@ $radius:  14px;
 //  RESPONSIVE
 // ═══════════════════════════════════════════
 @media (max-width: 640px) {
-  .cmp { padding: 16px 16px 48px; }
+  .cmp { padding: 16px var(--page-padding) 48px; }
 
   .cmp-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .date-filter {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .date-wrap {
-    width: 100%;
+  .cmp-header__pills {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 
-  .btn-apply { width: 100%; justify-content: center; }
+  .sum-pill { min-width: 0; padding: 8px 12px; }
+
+  /* Filters: two to a row, search and Apply full width. */
+  .date-filter {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .date-wrap { min-width: 0; padding: 0 10px; }
+  .date-wrap__input { min-width: 0; width: 100%; }
+  .filter-select { min-width: 0; width: 100%; }
+  .filter-search { grid-column: 1 / -1; min-width: 0; width: 100%; }
+
+  .btn-apply { grid-column: 1 / -1; width: 100%; justify-content: center; }
 
   .bill-grid { grid-template-columns: 1fr; }
 
@@ -961,8 +976,8 @@ $radius:  14px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 12px;
+  height: 30px;
+  padding: 0 10px;
   border-radius: 8px;
   border: 1.5px solid $border;
   background: $surface;
@@ -975,7 +990,7 @@ $radius:  14px;
   &:hover { border-color: $text3; color: $text1; }
 }
 
-.bc-footer { flex-wrap: wrap; }
+.bc-footer { flex-wrap: wrap; gap: 6px; padding: 10px 14px; }
 
 // ── Edit modal additions
 .em-row2 {

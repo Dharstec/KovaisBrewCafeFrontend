@@ -187,6 +187,13 @@ $warn:     #d97706;
   &.in-cart { border-color: rgba($accent, .55); }
 }
 
+/* No picture: a compact text tile, so more of the menu fits on screen.
+   The top strip keeps room for the sold-out / quantity / shortcut badges. */
+.prod-card.no-img {
+  padding-top: 32px;
+  min-height: 112px;
+}
+
 /* Image */
 .prod-img {
   height: 90px;

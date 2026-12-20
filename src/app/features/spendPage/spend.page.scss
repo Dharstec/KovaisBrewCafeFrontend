@@ -13,9 +13,9 @@ $accent: #f97316;
 $radius: 14px;
 
 .spd {
-  padding: 24px 24px 80px;
-  background: $bg;
-  min-height: calc(100vh - 62px);
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px var(--page-padding) 80px;
   font-family: $font;
 }
 
@@ -62,7 +62,6 @@ $radius: 14px;
   padding: 10px 16px;
   box-shadow: 0 1px 3px rgba(0,0,0,.04);
 
-  .sp-icon { font-size: 20px; }
   .sp-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: $text3; }
   .sp-val   { font-size: 18px; font-weight: 800; color: $text1; letter-spacing: -.3px; }
 }
@@ -277,20 +276,6 @@ $radius: 14px;
 .right  { text-align: right; }
 .center { text-align: center; }
 
-.pay-badge {
-  display: inline-flex;
-  align-items: center;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 3px 10px;
-  border-radius: 20px;
-  text-transform: uppercase;
-  letter-spacing: .3px;
-
-  &.cash { background: #f0fdf4; color: #16a34a; border: 1px solid #bbf7d0; }
-  &.upi  { background: #faf5ff; color: #7c3aed; border: 1px solid #e9d5ff; }
-}
-
 .act-btns {
   display: flex;
   align-items: center;
@@ -392,12 +377,18 @@ $radius: 14px;
   width: 420px; height: 100vh;
   background: $surface;
   display: flex; flex-direction: column;
-  box-shadow: -12px 0 40px rgba(0,0,0,.15);
   z-index: 1001;
+  /* Closed: off screen, unfocusable, no shadow at the screen edge. */
+  visibility: hidden;
   transform: translateX(100%);
-  transition: transform .28s cubic-bezier(.4,0,.2,1);
+  transition: transform .28s cubic-bezier(.4,0,.2,1), visibility 0s linear .28s;
 
-  &.open { transform: translateX(0); }
+  &.open {
+    transform: translateX(0);
+    visibility: visible;
+    box-shadow: -12px 0 40px rgba(0,0,0,.15);
+    transition: transform .28s cubic-bezier(.4,0,.2,1);
+  }
 }
 
 .drawer-head {
@@ -911,8 +902,16 @@ $radius: 14px;
 }
 
 /* ── Responsive ── */
+@media (max-width: 640px) {
+  .date-filter-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px; }
+  .date-sep { display: none; }
+  .date-wrap { min-width: 0; padding: 0 10px; }
+  .date-input { min-width: 0; width: 100%; }
+  .date-filter-row .btn-apply { grid-column: 1 / -1; width: 100%; justify-content: center; }
+}
+
 @media (max-width: 768px) {
-  .spd { padding: 16px 16px 80px; }
+  .spd { padding: 16px var(--page-padding) 80px; }
   .spd-header { flex-wrap: wrap; }
   .search-wrap { width: 100%; }
   .spd-bar { width: 100%; }

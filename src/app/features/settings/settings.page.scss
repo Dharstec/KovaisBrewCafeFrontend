@@ -1,7 +1,5 @@
 /* Settings. Layout, cards, inputs and tabs come from the shared ui-* classes in styles.css. */
 
-.st-page { max-width: 980px; }
-
 code {
   padding: 1px 6px;
   border-radius: 6px;
@@ -11,7 +9,7 @@ code {
 
 .methods {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 10px;
 }
 
@@ -59,9 +57,12 @@ code {
 
 .sub-head { margin: 16px 0 6px; }
 
+.paper-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+
 .seg {
   display: inline-flex;
   flex-wrap: wrap;
+  align-self: flex-start;
   gap: 4px;
   padding: 3px;
   margin-bottom: 10px;
@@ -77,6 +78,7 @@ code {
     color: var(--text-muted);
     font-size: 12.5px;
     font-weight: 700;
+    white-space: nowrap;
 
     &.on { background: #fff; color: var(--text-primary); box-shadow: var(--shadow-sm); }
   }

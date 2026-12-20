@@ -1,13 +1,13 @@
 .up-wrap {
-  padding: 20px;
-  max-width: 1100px;
+  padding: 24px var(--page-padding) 48px;
+  max-width: 1280px;
   margin: 0 auto;
   box-sizing: border-box;
 }
 
 /* ── Header ── */
 .up-header { margin-bottom: 20px; }
-.up-title { font-size: 22px; font-weight: 700; color: #111827; margin: 0; }
+.up-title { font-size: 24px; font-weight: 800; letter-spacing: -.02em; color: #111827; margin: 0; }
 .up-subtitle { color: #6b7280; font-size: 13px; margin: 4px 0 0; }
 
 /* ── Tabs ── */
@@ -53,13 +53,13 @@
   border-radius: 8px;
   border: none;
 
-  &--primary  { padding: 9px 18px; background: #3b82f6; color: #fff; font-size: 13px; }
+  &--primary  { padding: 9px 18px; background: var(--brand-primary); color: #fff; font-size: 13px; &:hover { background: var(--brand-dark); } }
   &--ghost    { padding: 9px 18px; background: #fff; border: 1px solid #d1d5db; font-weight: 400; font-size: 13px; }
-  &--success  { padding: 9px 20px; background: #10b981; color: #fff; font-size: 13px; }
+  &--success  { padding: 9px 20px; background: var(--brand-primary); color: #fff; font-size: 13px; &:hover:not(:disabled) { background: var(--brand-dark); } &:disabled { opacity: .6; } }
   &--nowrap   { white-space: nowrap; }
   &--edit     { padding: 5px 12px; background: #f3f4f6; border: 1px solid #d1d5db; font-size: 12px; margin-right: 4px; }
   &--delete   { padding: 5px 12px; background: #fff; border: 1px solid #fca5a5; color: #dc2626; font-size: 12px; }
-  &--save     { padding: 6px 12px; background: #3b82f6; color: #fff; font-size: 12px; margin-right: 4px; }
+  &--save     { padding: 6px 12px; background: var(--brand-primary); color: #fff; font-size: 12px; margin-right: 4px; }
   &--cancel   { padding: 6px 10px; background: #fff; border: 1px solid #d1d5db; font-weight: 400; font-size: 12px; }
 }
 
@@ -94,7 +94,7 @@
   font-size: 14px;
   box-sizing: border-box;
 
-  &--sm { padding: 7px 10px; border: 1px solid #93c5fd; border-radius: 6px; font-size: 13px; }
+  &--sm { padding: 7px 10px; border: 1px solid #fdba74; border-radius: 6px; font-size: 13px; }
 }
 
 .up-error {
@@ -161,8 +161,8 @@
 }
 
 .up-edit-row {
-  border-bottom: 1px solid #bfdbfe;
-  background: #eff6ff;
+  border-bottom: 1px solid #fed7aa;
+  background: #fff7ed;
 
   td { padding: 10px 8px; }
   td:first-child, td:nth-child(3) { padding: 10px 16px; }
@@ -232,7 +232,7 @@
 
 /* ── Mobile ── */
 @media (max-width: 640px) {
-  .up-wrap { padding: 14px; }
+  .up-wrap { padding: 16px var(--page-padding) 40px; }
 
   .up-tabs { width: 100%; }
   .up-tab { flex: 1; text-align: center; }

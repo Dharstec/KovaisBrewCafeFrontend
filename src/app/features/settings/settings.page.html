@@ -8,9 +8,9 @@
   </div>
 
   <div class="ui-tabs">
-    <button [class.active]="tab === 'printer'" (click)="setTab('printer')">🖨 Printer (this device)</button>
-    <button *ngIf="isAdmin" [class.active]="tab === 'receipt'" (click)="setTab('receipt')">🧾 Receipt details</button>
-    <button [class.active]="tab === 'account'" (click)="setTab('account')">🔑 Password</button>
+    <button [class.active]="tab === 'printer'" (click)="setTab('printer')">Printer</button>
+    <button *ngIf="isAdmin" [class.active]="tab === 'receipt'" (click)="setTab('receipt')">Receipt details</button>
+    <button [class.active]="tab === 'account'" (click)="setTab('account')">Password</button>
   </div>
 
   <!-- ══════════════════ PRINTER ══════════════════ -->
@@ -120,7 +120,7 @@
     <!-- Paper & behaviour -->
     <div class="ui-card" *ngIf="s.method !== 'none'">
       <h2>Paper and receipts</h2>
-      <div class="ui-form-grid">
+      <div class="ui-form-grid paper-grid">
         <div class="ui-field">
           <span class="ui-label">Paper width</span>
           <div class="seg">

@@ -63,6 +63,7 @@
         *ngFor="let p of filteredProducts; trackBy: trackByProduct"
         [class.sold-out]="!p.is_available"
         [class.in-cart]="cartQty(p.id) > 0"
+        [class.no-img]="!p.image_url || brokenImages.has(p.id)"
         [class.shortcut-match]="shortcutBuffer && p.shortcut_key?.toLowerCase()?.startsWith(shortcutBuffer.toLowerCase())"
         [class.shortcut-exact]="shortcutBuffer && p.shortcut_key?.toLowerCase() === shortcutBuffer.toLowerCase()"
         (click)="addProduct(p)">
@@ -76,14 +77,14 @@
           ⇧{{ p.shortcut_key | uppercase }}
         </div>
 
-        <!-- Image -->
-        <div class="prod-img">
+        <!-- Picture, only for items that have one (the rest are compact text tiles) -->
+        <div class="prod-img" *ngIf="p.image_url && !brokenImages.has(p.id)">
           <img
-            [src]="p.image_url || 'assets/NoImage.webp'"
+            [src]="p.image_url"
             loading="lazy"
             decoding="async"
             width="100" height="100"
-            (error)="onImgError($event)"
+            (error)="onImgError(p)"
             [alt]="p.name"
           />
         </div>
