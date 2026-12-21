@@ -1,10 +1,32 @@
 /* Settings. Layout, cards, inputs and tabs come from the shared ui-* classes in styles.css. */
 
-code {
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: #f1f5f9;
-  font-size: 12px;
+.usb-setup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  border-left: 4px solid var(--brand-primary);
+  overflow-wrap: anywhere;
+
+  > div:first-child { flex: 1 1 550px; min-width: 0; }
+  h2 { color: var(--text-primary); }
+  ol { padding-left: 20px; margin: 8px 0 0; }
+  li + li { margin-top: 4px; }
+  a { color: #1d4ed8; font-weight: 600; text-decoration: underline; }
+  code { background: #f1f5f9; user-select: all; }
+}
+
+.usb-actions {
+  display: grid;
+  gap: 6px;
+  max-width: 240px;
+  text-align: center;
+  font-weight: 600;
+  button { justify-content: center; background: #b9480b; }
+  span:empty { display: none; }
 }
 
 .methods {
@@ -53,6 +75,7 @@ code {
   gap: 10px;
   flex-wrap: wrap;
   margin-top: 12px;
+  .ui-badge { white-space: normal; overflow-wrap: anywhere; }
 }
 
 .sub-head { margin: 16px 0 6px; }
@@ -160,6 +183,7 @@ code {
 .account > p { margin-bottom: 0; }
 
 @media (max-width: 760px) {
+  .usb-actions { width: 100%; max-width: none; }
   .receipt-grid { grid-template-columns: minmax(0, 1fr); }
   .preview-wrap { position: static; align-items: center; }
   .paper { max-width: 100%; overflow-wrap: anywhere; }

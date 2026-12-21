@@ -15,6 +15,30 @@
 
   <!-- ══════════════════ PRINTER ══════════════════ -->
   <ng-container *ngIf="tab === 'printer'">
+    <section class="ui-card usb-setup" *ngIf="!isAndroid && (s.method === 'browser' || s.method === 'bridge')">
+      <div>
+        <h2>58 mm USB printer on Windows</h2>
+        <p>A fixed 58 × 210 mm sheet can leave blank paper. Direct USB uses the printer’s own fonts and feeds only the receipt and tear space.</p>
+        <ol>
+          <li>Install <a href="https://nodejs.org/" target="_blank" rel="noopener">Node.js LTS</a> on the billing PC.
+            <a href="assets/Windows-USB.zip" download>Download the Windows USB kit</a> and extract the ZIP.</li>
+          <li>Run <b>Start Printer.bat</b>. When asked, paste <code>{{ siteOrigin }}</code> and leave the window open.</li>
+          <li>Choose <b>Set up POS-58 USB</b> and allow local network access if asked.
+            Confirm the printer, then use <b>Test print</b> and <b>Save</b>.</li>
+        </ol>
+      </div>
+      <div class="usb-actions">
+        <button type="button" class="btn btn-primary" (click)="setupPos58()" [disabled]="discovering || testing">Set up POS-58 USB</button>
+        <span aria-live="polite">
+          <ng-container *ngIf="usb58">
+            <ng-container *ngIf="discovering">Finding USB printer…</ng-container>
+            <ng-container *ngIf="!discovering && bridgeState === 'down'">Start Print Bridge and check the connection below.</ng-container>
+            <ng-container *ngIf="!discovering && bridgeState !== 'down'">{{ targetName || 'Choose the printer below.' }}</ng-container>
+          </ng-container>
+        </span>
+      </div>
+    </section>
+
     <div class="ui-card">
       <h2>How this device prints</h2>
       <p>Choose a print method for this till. Other devices keep their own settings.</p>
@@ -32,11 +56,7 @@
     <!-- Print Bridge -->
     <div class="ui-card" *ngIf="s.method === 'bridge'">
       <h2>Print Bridge</h2>
-      <p>
-        On Windows, install Node.js LTS, copy the <code>print-bridge</code> folder to the billing PC
-        and open <code>windows\start-bridge.bat</code>. Keep its window open.
-        If your browser asks for local network access, allow it for the café site.
-      </p>
+      <p>Keep Print Bridge running on this computer. Leave the address and token as shown unless you changed them in Print Bridge.</p>
 
       <div class="ui-form-grid">
         <div class="ui-field">
@@ -50,7 +70,7 @@
       </div>
 
       <div class="bridge-check">
-        <button class="btn btn-outline" (click)="checkBridge()" [disabled]="bridgeState === 'checking'">
+        <button class="btn btn-outline" (click)="checkBridge()" [disabled]="discovering">
           {{ bridgeState === 'checking' ? 'Checking…' : 'Check connection' }}
         </button>
         <span class="ui-badge ui-badge--ok" *ngIf="bridgeState === 'ok'">● {{ bridgeInfo }}</span>
@@ -86,14 +106,14 @@
               <option *ngFor="let p of bridgePrinterList" [value]="p.name">{{ p.name }}{{ p.port ? ' (' + p.port + ')' : '' }}</option>
             </select>
             <ng-template #typedName>
-              <input id="br-name" class="ui-input" [(ngModel)]="targetName" placeholder="e.g. POS-80" />
+              <input id="br-name" class="ui-input" [(ngModel)]="targetName" [placeholder]="usb58 ? 'e.g. POS-58-Series' : 'e.g. POS-80'" />
             </ng-template>
           </div>
           <div class="ui-field list-btn">
-            <button class="btn btn-outline" (click)="listPrinters()" [disabled]="loadingPrinters">{{ loadingPrinters ? 'Looking…' : 'Find printers' }}</button>
+            <button class="btn btn-outline" (click)="listPrinters()" [disabled]="discovering">{{ loadingPrinters ? 'Looking…' : 'Find printers' }}</button>
           </div>
         </div>
-        <p class="ui-hint">If Windows will not send RAW data to the printer, install the maker’s older (v3) driver or the “Generic / Text Only” driver for that USB port.</p>
+        <p class="ui-hint" *ngIf="usb58">Look for POS-58-Series on a USB port. A direct print skips the browser dialog and uses Rs. for rupees.</p>
       </div>
     </div>
 
@@ -118,8 +138,8 @@
           <option [ngValue]="true">Continuous roll · start at top</option>
           <option [ngValue]="false">Exact receipt length · custom page or PDF</option>
         </select>
-        <span class="ui-hint" *ngIf="s.useRollLength">For Windows roll printers, enable blank space removal in the driver if available.
-          If the full sheet feeds out, try exact length or use Print Bridge with USB.</span>
+        <span class="ui-hint" *ngIf="s.useRollLength">A fixed paper size in the Windows driver still controls how much paper feeds.
+          If the full sheet feeds out, enable blank space removal in the driver if available or use Print Bridge with USB.</span>
         <span class="ui-hint" *ngIf="!s.useRollLength">For printers that accept a different length for every bill.
           If a large gap appears above the logo, switch to continuous roll.</span>
       </div>
@@ -176,8 +196,8 @@
     <div class="sticky-actions">
       <button class="btn btn-ghost" (click)="resetPrinter()" aria-label="Reset to defaults">Reset<span class="reset-extra">&nbsp;to defaults</span></button>
       <span class="grow"></span>
-      <button class="btn btn-outline" (click)="testPrint()" [disabled]="testing || s.method === 'none'">{{ testing ? 'Printing…' : 'Test print' }}</button>
-      <button class="btn btn-primary" (click)="savePrinter()" [disabled]="!dirty">{{ dirty ? 'Save' : 'Saved' }}</button>
+      <button class="btn btn-outline" (click)="testPrint()" [disabled]="testing || s.method === 'none' || missingPrinter">{{ testing ? 'Printing…' : 'Test print' }}</button>
+      <button class="btn btn-primary" (click)="savePrinter()" [disabled]="!dirty || missingPrinter">{{ dirty ? 'Save' : 'Saved' }}</button>
     </div>
   </ng-container>
 

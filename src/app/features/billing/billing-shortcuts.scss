@@ -1,0 +1,93 @@
+/* ══ KEYBOARD SHORTCUTS PANEL ══ */
+.sk-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0, 0, 0, .45);
+  z-index: 1100;
+}
+
+.sk-panel {
+  position: fixed;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(400px, 94vw);
+  max-height: 85dvh;
+  background: #fff;
+  border-radius: 18px;
+  z-index: 1101;
+  box-shadow: 0 24px 60px rgba(0,0,0,.22);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+
+.sk-head {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  padding: 18px 18px 14px;
+  border-bottom: 1px solid #e2e8f0;
+  flex-shrink: 0;
+
+  .sk-title { font-size: 16px; font-weight: 800; color: #0f172a; }
+  .sk-sub   { font-size: 12px; color: #54657a; margin-top: 3px; }
+}
+
+.sk-close {
+  padding: 0;
+  width: 30px; height: 30px; flex-shrink: 0;
+  border-radius: 8px; border: 1px solid #e2e8f0;
+  background: #f8fafc; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  svg { width: 14px; height: 14px; fill: none; stroke-linecap: round; }
+  &:hover { background: #fee2e2; border-color: #fca5a5; svg { stroke: #ef4444; } }
+}
+
+.sk-body {
+  padding: 14px 18px 18px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex; flex-direction: column; gap: 6px;
+}
+
+.sk-section-title {
+  font-size: 10px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: .6px; color: #54657a;
+  margin-top: 10px; margin-bottom: 2px;
+
+  &:first-child { margin-top: 0; }
+}
+
+.sk-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: 13px; color: #374151;
+
+  span { flex: 1; }
+}
+
+.sk-combo { display: flex; gap: 4px; }
+.sk-row--wide { gap: 10px; }
+
+.sk-panel kbd {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 26px; height: 22px;
+  padding: 0 6px;
+  background: #1e293b;
+  color: #e2e8f0;
+  border-radius: 5px;
+  font-size: 11px; font-weight: 700; font-family: monospace;
+  letter-spacing: .3px;
+  overflow-wrap: anywhere;
+}
+
+.sk-tip {
+  margin-top: 10px;
+  padding: 12px 14px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  font-size: 12px; color: #1e40af;
+  line-height: 1.5;
+
+  kbd { background: #2563eb; }
+  strong { font-weight: 700; }
+}

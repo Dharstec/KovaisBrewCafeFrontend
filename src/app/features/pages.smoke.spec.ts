@@ -320,6 +320,62 @@ describe('Pages render with realistic data', () => {
     expect(c.editSplitOk).toBeTrue();
   });
 
+  it('keeps a loaded product photo, long name, price and add button inside the tile above the next row', async () => {
+    const { f, el, c } = await render(BillingPage);
+    const grid = el.querySelector<HTMLElement>('.products-grid')!;
+    grid.style.width = '360px';
+    grid.style.flex = '0 0 210px';
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="400"><rect width="320" height="400"/></svg>';
+    const coffee = c.products[0];
+    c.products = [
+      { ...coffee, id: 10, name: 'Triple Chocolate Brownie', image_url: 'data:image/svg+xml,' + encodeURIComponent(svg), shortcut_key: null },
+      ...Array.from({ length: 6 }, (_, i) => ({ ...coffee, id: 11 + i })),
+    ];
+    f.detectChanges();
+
+    const image = grid.querySelector<HTMLImageElement>('img.prod-img, .prod-img img')!;
+    image.loading = 'eager';
+    await image.decode();
+    const tile = image.closest<HTMLElement>('.prod-card')!;
+    const bounds = tile.getBoundingClientRect();
+    const nextRow = Array.from(grid.querySelectorAll('.prod-card'), card => card.getBoundingClientRect())
+      .find(rect => rect.top > bounds.top);
+    expect(nextRow).withContext('mixed menu should span multiple rows').toBeDefined();
+    expect(bounds.bottom).toBeLessThanOrEqual(nextRow!.top);
+    for (const selector of ['.prod-img', '.prod-name', '.prod-price', '.prod-add']) {
+      const box = tile.querySelector(selector)!.getBoundingClientRect();
+      expect(box.width).withContext(selector).toBeGreaterThan(0);
+      expect(box.height).withContext(selector).toBeGreaterThan(0);
+      expect(box.left).withContext(selector).toBeGreaterThanOrEqual(bounds.left);
+      expect(box.right).withContext(selector).toBeLessThanOrEqual(bounds.right);
+      expect(box.top).withContext(selector).toBeGreaterThanOrEqual(bounds.top);
+      expect(box.bottom).withContext(selector).toBeLessThanOrEqual(bounds.bottom);
+    }
+  });
+
+  it('keeps payment accessible for long orders and preserves the cash amount on repeat taps', async () => {
+    const { f, el, c } = await render(BillingPage);
+    c.showCart = true;
+    for (let i = 0; i < 15; i++) c.addProduct({ ...c.products[0], id: 100 + i });
+    f.detectChanges();
+    const body = el.querySelector<HTMLElement>('.order-body')!;
+    body.style.maxHeight = '130px';
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+    const options = el.querySelector<HTMLElement>('.pay-options')!;
+    expect(body.contains(options)).toBeFalse();
+    const complete = el.querySelector<HTMLButtonElement>('.action-btn.complete')!;
+    expect(complete.disabled).toBeTrue();
+    const cash = options.querySelector<HTMLButtonElement>('.pay-btn')!;
+    cash.click();
+    c.cashTendered = 500;
+    cash.click();
+    f.detectChanges();
+    expect(c.changeDue).toBe(50);
+    expect(complete.disabled).toBeFalse();
+    c.selectPayment('UPI');
+    expect(c.cashTendered).toBeNull();
+  });
+
   it('keeps the menu open for repeat taps, counts quantities and opens the cart for custom prices', async () => {
     const { f, c } = await render(BillingPage);
     const tile = f.nativeElement.querySelector('.prod-card') as HTMLButtonElement;

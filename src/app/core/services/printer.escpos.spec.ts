@@ -26,26 +26,34 @@ describe('PrinterService ESC/POS receipts', () => {
    * Skips the ESC / GS commands the service sends.
    */
   const paper = (bytes: Uint8Array) => {
-    const out: { text: string; width: number }[] = [];
+    const out: { text: string; width: number; bold: boolean; doubleStrike: boolean }[] = [];
     let text = '', width = 0, wide = 1;
+    let bold = false, doubleStrike = false;
     for (let i = 0; i < bytes.length;) {
       const b = bytes[i];
       if (b === 0x1B) {                                  // ESC
         const c = bytes[i + 1];
-        if (c === 0x40) { wide = 1; i += 2; continue; }  // ESC @
+        if (c === 0x40) { wide = 1; bold = doubleStrike = false; i += 2; continue; } // ESC @
         if (c === 0x70) { i += 5; continue; }            // ESC p m t1 t2
-        if (c === 0x21) wide = bytes[i + 2] & 0x20 ? 2 : 1; // ESC ! n
+        const n = bytes[i + 2];
+        if (c === 0x21) {                                 // ESC ! n replaces prior settings
+          wide = n & 0x20 ? 2 : 1;
+          bold = !!(n & 0x08);
+          doubleStrike = false;
+        }
+        if (c === 0x45) bold = !!(n & 1);                  // ESC E n
+        if (c === 0x47) doubleStrike = !!(n & 1);          // ESC G n
         i += 3; continue;                                // ESC a/E/G/d/! n
       }
       if (b === 0x1D) {                                  // GS
         i += bytes[i + 1] === 0x56 && (bytes[i + 2] === 0x41 || bytes[i + 2] === 0x42) ? 4 : 3;
         continue;
       }
-      if (b === 0x0A) { out.push({ text, width }); text = ''; width = 0; i++; continue; }
+      if (b === 0x0A) { out.push({ text, width, bold, doubleStrike }); text = ''; width = 0; i++; continue; }
       if (b >= 0x20 && b < 0x7f) { text += String.fromCharCode(b); width += wide; }
       i++;
     }
-    if (text) out.push({ text, width });
+    if (text) out.push({ text, width, bold, doubleStrike });
     return out;
   };
   const text = (bytes: Uint8Array) => paper(bytes).map(l => l.text).join('\n');
@@ -86,6 +94,70 @@ describe('PrinterService ESC/POS receipts', () => {
     const receipt = text(service.buildReceiptBytes(view, { shop: DEFAULT_RECEIPT_SHOP }));
     expect(receipt).toMatch(/A very long item\s+1\s+120\.00\nname that will not fit on one\nline of paper/);
     expect(receipt.match(/120\.00/g)?.length).toBe(1);
+  });
+
+  it('prints duplicate 21496 on a manual 58 mm roll with emphasized details and only a two-line tail', () => {
+    const view = service.toReceiptView({
+      id: 21496, duplicate: true, createdAt: '2026-12-20T12:18:00', orderType: 'DINE_IN',
+      paymentMode: 'UPI', grandTotal: 560,
+      items: [
+        { name: 'Club Chicken Sandwich', qty: 1, price: 180 },
+        { name: 'Cold Milo', qty: 1, price: 160 },
+        { name: 'Pomogranate Fresh Juice', qty: 1, price: 90 },
+        { name: 'Class Margherita Pizza', qty: 1, price: 130 }
+      ]
+    });
+    const shop = { ...DEFAULT_RECEIPT_SHOP, address: '' };
+    const bytes = service.buildReceiptBytes(view, { shop, columns: 32, autoCut: false, tearFeed: 2 });
+    const rows = paper(bytes);
+    expect(rows[0].text).toEqual("KOVAI'S BREW CAFE");
+    expect(rows.every(row => row.text.trim() && row.width <= 32)).toBeTrue();
+    expect(rows[2].text).toContain('DUPLICATE');
+    expect(rows.find(row => row.text.startsWith('Bill No:'))).toEqual(jasmine.objectContaining({
+      text: 'Bill No: 21496'.padEnd(24) + '20/12/26', bold: true
+    }));
+    expect(rows.find(row => row.text.startsWith('Payment:'))).toEqual(jasmine.objectContaining({
+      text: 'Payment: UPI'.padEnd(24) + '12:18 PM', bold: true
+    }));
+    const receipt = rows.map(row => row.text).join('\n');
+    expect(receipt).toContain('Order: Dine-in');
+    expect(receipt).toMatch(/Club Chicken +1 +180\.00\nSandwich\nCold Milo +1 +160\.00/);
+    expect(receipt).toMatch(/Pomogranate Fresh +1 +90\.00\nJuice\nClass Margherita +1 +130\.00\nPizza/);
+    expect(receipt).toMatch(/TOTAL +Rs\.560\.00/);
+    expect(rows.find(row => row.text.startsWith('Cold Milo'))?.doubleStrike).toBeTrue();
+    expect(rows[rows.length - 1].text).toBe('Follow us ' + shop.social);
+    expect(bytes).not.toContain(0x0c); // no form feed
+    expect(has(bytes, [0x1d, 0x56])).toBeFalse(); // no cutter
+    expect(has(bytes.slice(0, -3), [0x1b, 0x64])).toBeFalse();
+    expect(Array.from(bytes.slice(-4))).toEqual([0x0a, 0x1b, 0x64, 2]);
+  });
+
+  it('checks width, payment and tear position in six test lines without opening the drawer', () => {
+    const bytes = service.buildTestBytes({ shop: DEFAULT_RECEIPT_SHOP, openDrawer: true, tearFeed: 1 });
+    const rows = paper(bytes);
+    expect(rows.length).toBe(6);
+    expect(rows[1].text).toMatch(/^TEST PRINT +\d\d\/\d\d\/\d\d$/);
+    expect(rows[2].text).toMatch(/^Payment: UPI +\d\d:\d\d [AP]M$/);
+    expect(rows[2].bold).toBeTrue();
+    expect(rows[3].text).toBe('12345678901234567890123456789012');
+    expect(rows[4].text).toMatch(/^Sample total +Rs\.560\.00$/);
+    expect(rows[5].text).toBe('Tear below this line');
+    expect(has(bytes, [0x1b, 0x70])).toBeFalse();
+    expect(has(bytes, [0x1d, 0x56])).toBeFalse();
+    expect(Array.from(bytes.slice(-3))).toEqual([0x1b, 0x64, 1]);
+  });
+
+  it('keeps three payment methods and the time legible on 58 mm and 80 mm rolls', () => {
+    const view = service.toReceiptView(bill({
+      paymentMode: 'SPLIT', cashAmount: 50, upiAmount: 60, cardAmount: 70
+    }));
+    for (const columns of [32, 48]) {
+      const bytes = service.buildReceiptBytes(view, { shop: DEFAULT_RECEIPT_SHOP, columns });
+      const line = paper(bytes).find(row => row.text.startsWith('Payment:'));
+      const methods = columns === 32 ? 'Cash+UPI+Card' : 'Cash + UPI + Card';
+      expect(line?.text).toBe(('Payment: ' + methods).padEnd(columns - 8) + '09:15 AM');
+      expect(text(bytes)).toMatch(/Paid by Cash +50\.00\nPaid by UPI +60\.00\nPaid by Card +70\.00/);
+    }
   });
 
   it('starts with the shop and feeds only the requested tear space after the footer', () => {

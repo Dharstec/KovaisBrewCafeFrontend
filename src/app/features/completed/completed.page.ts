@@ -1,6 +1,7 @@
 import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { BillApi } from '../../core/api/bill.api';
 import { ProductApi } from '../../core/api/product.api';
 import { AuthApi } from '../../core/api/auth.api';
@@ -21,7 +22,7 @@ const AUDIT_LABEL: Record<string, string> = {
 @Component({
   standalone: true,
   selector: 'app-completed-page',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './completed.page.html',
   styleUrls: ['./completed.page.scss']
 })

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
+import { BillingShortcuts } from './billing-shortcuts';
 import { BillingStore, CartLine } from '../../core/state/billing.store';
 import { ProductApi }        from '../../core/api/product.api';
 import { BillApi }           from '../../core/api/bill.api';
@@ -26,7 +27,7 @@ const PRINT_METHOD_LABEL: Record<string, string> = {
 @Component({
   standalone: true,
   selector: 'app-billing-page',
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, BillingShortcuts],
   templateUrl: './billing.page.html',
   styleUrls: ['./billing.page.scss']
 })
@@ -48,6 +49,7 @@ export class BillingPage implements OnInit, OnDestroy {
   /* ── catalogue ── */
   products         : BillingProduct[] = [];
   categories       : { id: number; name: string }[] = [{ id: 0, name: 'All' }];
+  listView         = false;
   selectedCategory = 'All';
   searchText       = '';
 
@@ -111,6 +113,7 @@ export class BillingPage implements OnInit, OnDestroy {
   shortcutBuffer    = '';
   private shortcutTimer: any = null;
   @ViewChild('searchInput') searchInputEl!: ElementRef<HTMLInputElement>;
+  @ViewChild('catalogue') catalogue!: ElementRef<HTMLElement>;
   @ViewChild('payment') paymentEl!: ElementRef<HTMLElement>;
 
   /* ════════════════════════════════
@@ -170,6 +173,8 @@ export class BillingPage implements OnInit, OnDestroy {
 
   get printerLabel(): string {
     const s = this.printerSettings.value;
+    if (this.receiptPrint.offerUsbSetup) return 'Browser · Set up USB';
+    if (s.method === 'bridge' && s.target.type === 'system') return `${s.target.name || 'Print Bridge'} · ${s.paper} mm`;
     return s.method === 'none' ? PRINT_METHOD_LABEL['none'] : `${PRINT_METHOD_LABEL[s.method]} · ${s.paper} mm`;
   }
 
@@ -236,6 +241,15 @@ export class BillingPage implements OnInit, OnDestroy {
   /* ════════════════════════════════
      PRODUCT / FILTER
   ════════════════════════════════ */
+  resetCatalogue() {
+    this.catalogue.nativeElement.scrollTop = 0;
+  }
+
+  selectCategory(name: string) {
+    this.selectedCategory = name;
+    this.resetCatalogue();
+  }
+
   get filteredProducts(): BillingProduct[] {
     let list = this.products;
     if (this.selectedCategory !== 'All') {
@@ -438,14 +452,19 @@ export class BillingPage implements OnInit, OnDestroy {
      PAYMENT
   ════════════════════════════════ */
   selectPayment(mode: SingleMode) {
+    if (!this.splitPayment && this.paymentMethod === mode) return;
     this.setSplitPayment(false);
     this.paymentMethod = mode;
-    if (mode !== 'CASH') this.cashTendered = null;
-    else this.showPaymentFields();
+    if (mode === 'CASH') this.showPaymentFields();
   }
 
   private showPaymentFields() {
-    requestAnimationFrame(() => this.paymentEl?.nativeElement.scrollIntoView({ block: 'nearest' }));
+    requestAnimationFrame(() => {
+      const payment = this.paymentEl?.nativeElement;
+      if (!payment) return;
+      payment.scrollTop = 0;
+      payment.scrollIntoView({ block: 'nearest' });
+    });
   }
 
   setSplitPayment(on: boolean) {
@@ -733,11 +752,15 @@ export class BillingPage implements OnInit, OnDestroy {
       return;
     }
 
+    if (this.addonModal) return;
+
     // ? — toggle shortcuts help (not inside input)
     if (e.key === '?' && !inInput) {
       this.showShortcutsHelp = !this.showShortcutsHelp;
       return;
     }
+
+    if (this.showShortcutsHelp) return;
 
     // / or F2 — focus search (also clears any buffer)
     if ((e.key === '/' || e.key === 'F2') && !inInput) {
@@ -747,6 +770,8 @@ export class BillingPage implements OnInit, OnDestroy {
       requestAnimationFrame(() => this.searchInputEl?.nativeElement.focus());
       return;
     }
+
+    if (this.editStock) return;
 
     // Ctrl+S — Hold (save pending)
     if (e.ctrlKey && key === 's') {
@@ -787,7 +812,7 @@ export class BillingPage implements OnInit, OnDestroy {
         e.preventDefault();
         const idx  = this.categories.findIndex(c => c.name === this.selectedCategory);
         const next = (idx + 1) % this.categories.length;
-        this.selectedCategory = this.categories[next]?.name ?? 'All';
+        this.selectCategory(this.categories[next]?.name ?? 'All');
         requestAnimationFrame(() => document.querySelector('.cat-btn.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
         return;
       }

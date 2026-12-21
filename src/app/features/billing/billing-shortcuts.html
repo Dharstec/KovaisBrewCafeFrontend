@@ -1,0 +1,60 @@
+<div class="sk-overlay" (click)="close.emit()"></div>
+<div class="sk-panel" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+  <div class="sk-head">
+    <div>
+      <div class="sk-title">Keyboard Shortcuts</div>
+      <div class="sk-sub">Press <kbd>?</kbd> anywhere to toggle this panel</div>
+    </div>
+    <button class="sk-close" aria-label="Close shortcuts" (click)="close.emit()">
+      <svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+
+  <div class="sk-body">
+
+    <div class="sk-section-title">Navigation</div>
+    <div class="sk-row"><kbd>/</kbd><span>Focus search</span></div>
+    <div class="sk-row"><kbd>Tab</kbd><span>Next category</span></div>
+    <div class="sk-row"><kbd>Esc</kbd><span>Close modal / cancel</span></div>
+
+    <div class="sk-section-title">Order</div>
+    <div class="sk-row"><div class="sk-combo"><kbd>Alt</kbd><kbd>D</kbd></div><span>Dine-in</span></div>
+    <div class="sk-row"><div class="sk-combo"><kbd>Alt</kbd><kbd>T</kbd></div><span>Takeaway</span></div>
+
+    <div class="sk-section-title">Payment</div>
+    <div class="sk-row"><div class="sk-combo"><kbd>Alt</kbd><kbd>C</kbd></div><span>Cash</span></div>
+    <div class="sk-row"><div class="sk-combo"><kbd>Alt</kbd><kbd>U</kbd></div><span>UPI</span></div>
+    <div class="sk-row"><div class="sk-combo"><kbd>Alt</kbd><kbd>K</kbd></div><span>Card</span></div>
+    <div class="sk-row"><div class="sk-combo"><kbd>Alt</kbd><kbd>X</kbd></div><span>Toggle split payment</span></div>
+
+    <div class="sk-section-title">Bill Actions</div>
+    <div class="sk-row"><kbd>Ctrl</kbd><kbd>S</kbd><span>Hold (save pending)</span></div>
+    <div class="sk-row"><kbd>Ctrl</kbd><kbd>↵</kbd><span>Complete bill</span></div>
+    <div class="sk-row"><kbd>Ctrl</kbd><kbd>P</kbd><span>Reprint last bill</span></div>
+    <div class="sk-row"><kbd>Del</kbd><span>Remove 1 from last item</span></div>
+
+    <div class="sk-section-title">Product Quick-Add (Shift + code, then ↵)</div>
+    <div class="sk-row sk-row--wide">
+      <div class="sk-combo"><kbd>⇧</kbd><kbd>S</kbd></div><span>then ↵ → adds Samosa</span>
+    </div>
+    <div class="sk-row sk-row--wide">
+      <div class="sk-combo"><kbd>⇧</kbd><kbd>S</kbd><kbd>⇧</kbd><kbd>B</kbd></div><span>then ↵ → adds Salt Biscuit</span>
+    </div>
+    <div class="sk-row sk-row--wide">
+      <kbd>Backspace</kbd><span>Delete last typed character</span>
+    </div>
+
+    <ng-container *ngIf="shortcutProducts.length > 0">
+      <div class="sk-section-title">Assigned shortcuts</div>
+      <div class="sk-row" *ngFor="let p of shortcutProducts">
+        <kbd>{{ p.shortcut_key | uppercase }}</kbd>
+        <span>{{ p.name }}</span>
+      </div>
+    </ng-container>
+
+    <div class="sk-tip" *ngIf="shortcutProducts.length === 0">
+      Go to <strong>Menu → Edit</strong> and set a Shortcut Key (e.g. <kbd>S</kbd>, <kbd>SB</kbd>, <kbd>SR</kbd>), then press <kbd>⇧</kbd>+code then <kbd>↵</kbd> on the billing screen
+    </div>
+
+  </div>
+</div>

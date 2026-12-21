@@ -286,14 +286,12 @@ export class PrinterService {
     alignLeft:       [0x1B, 0x61, 0x00],       // ESC a 0
     alignCenter:     [0x1B, 0x61, 0x01],       // ESC a 1
     alignRight:      [0x1B, 0x61, 0x02],       // ESC a 2
-    textNormal:      [0x1B, 0x21, 0x00],       // ESC ! 0 — normal size
-    textBold:        [0x1B, 0x21, 0x08],       // ESC ! 8 — bold
+    // ESC ! resets double-strike. Request it after switching back to body text.
+    textBody:        [0x1B, 0x21, 0x00, 0x1B, 0x47, 0x01], // ESC ! 0, ESC G 1
     textTall:        [0x1B, 0x21, 0x18],       // ESC ! 24 — bold + double height (same width, so every column still fits)
     textDouble:      [0x1B, 0x21, 0x38],       // ESC ! 56 — bold, double width + height
     boldOn:          [0x1B, 0x45, 0x01],       // ESC E 1 — bold on
     boldOff:         [0x1B, 0x45, 0x00],       // ESC E 0 — bold off
-    doubleStrikeOn:  [0x1B, 0x47, 0x01],       // ESC G 1 — double-strike (darker print)
-    doubleStrikeOff: [0x1B, 0x47, 0x00],       // ESC G 0
     drawerKick:      [0x1B, 0x70, 0x00, 0x19, 0xFA], // ESC p 0 25 250 — open the cash drawer (pin 2)
     feedLines:       (n: number) => [0x1B, 0x64, n], // ESC d n
   };
@@ -329,12 +327,17 @@ export class PrinterService {
     return { W, bytes, ascii, fit, money, push, line, separator, lr, center };
   }
 
-  private header(w: ReturnType<PrinterService['writer']>, { shop, printLogo }: EscPosOptions) {
+  private shopTitle(w: ReturnType<PrinterService['writer']>, { shop, printLogo }: EscPosOptions) {
     w.push(...this.cmd.alignCenter);
     if (printLogo) w.push(...receiptLogoBytes());
     w.push(...this.cmd.textTall);
     w.center(shop.name);
-    w.push(...this.cmd.textNormal);
+    w.push(...this.cmd.textBody);
+  }
+
+  private header(w: ReturnType<PrinterService['writer']>, opts: EscPosOptions) {
+    this.shopTitle(w, opts);
+    const { shop } = opts;
     if (shop.address) w.center(shop.address);
     if (shop.phone)   w.center('Ph: ' + shop.phone);
     if (shop.gstin)   w.center('GSTIN: ' + shop.gstin);
@@ -356,10 +359,9 @@ export class PrinterService {
     const w = this.writer(opts.columns ?? DEFAULT_COLUMNS[58]);
     const { W, push, line, separator, lr, center, money } = w;
 
-    // ── Init + darker print ──
+    // ── Init ──
     push(...this.cmd.init);
     if (opts.openDrawer) push(...this.cmd.drawerKick);
-    push(...this.cmd.doubleStrikeOn);   // print each dot twice = darker output
 
     // ── Header ──
     this.header(w, opts);
@@ -377,7 +379,18 @@ export class PrinterService {
     // ── Bill info ──
     push(...this.cmd.alignLeft);
     separator('-');
-    for (const m of r.meta) lr(`${m.label} ${m.value}`, m.right);
+    push(...this.cmd.boldOn);
+    for (const m of r.meta) {
+      let value = m.value;
+      // Keep a three-way split and its time on one 32-column line.
+      if (m.label === 'Payment:' && r.payments.length > 1) {
+        const room = W - m.label.length - m.right.length - 2;
+        if (value.length > room) value = r.payments.map(p => p.label).join('+');
+        if (value.length > room) value = 'Split'; // amounts still follow the total
+      }
+      lr(`${m.label} ${value}`, m.right);
+    }
+    push(...this.cmd.boldOff);
     if (r.customer) line(w.fit(w.ascii('Customer: ' + r.customer), W));
     separator('-');
 
@@ -386,7 +399,7 @@ export class PrinterService {
       push(...this.cmd.alignCenter);
       push(...this.cmd.textDouble);
       center(`TOKEN ${r.token}`);
-      push(...this.cmd.textNormal);
+      push(...this.cmd.textBody);
       push(...this.cmd.alignLeft);
       separator('-');
     }
@@ -428,7 +441,7 @@ export class PrinterService {
     separator('=');
     push(...this.cmd.textTall);
     lr('TOTAL', 'Rs.' + money(r.total));
-    push(...this.cmd.textNormal);
+    push(...this.cmd.textBody);
     separator('=');
     for (const p of r.payments) lr('Paid by ' + p.label, money(p.amount));
     if (r.tendered) {
@@ -455,12 +468,11 @@ export class PrinterService {
     const { push, separator, lr, center } = w;
 
     push(...this.cmd.init);
-    push(...this.cmd.doubleStrikeOn);
     this.header(w, opts);
     separator('=');
     push(...this.cmd.textTall);
     center(doc.title);
-    push(...this.cmd.textNormal);
+    push(...this.cmd.textBody);
     if (doc.subtitle) center(doc.subtitle);
     push(...this.cmd.alignLeft);
 
@@ -485,26 +497,24 @@ export class PrinterService {
     return new Uint8Array(w.bytes);
   }
 
-  /** A short page to check the connection, paper width and cutter. */
+  /** Six lines to check the header, date, payment, width and tear position. */
   buildTestBytes(opts: EscPosOptions): Uint8Array {
     const w = this.writer(opts.columns ?? DEFAULT_COLUMNS[58]);
-    const { W, push, line, separator, lr, center } = w;
+    const { W, push, line, lr, center } = w;
+    const now = new Date();
     push(...this.cmd.init);
-    if (opts.openDrawer) push(...this.cmd.drawerKick);
-    push(...this.cmd.doubleStrikeOn);
-    this.header(w, opts);
-    separator('=');
-    center('TEST PRINT OK');
+    this.shopTitle(w, opts);
     push(...this.cmd.alignLeft);
-    separator('-');
-    lr('Characters per line', String(W));
+    push(...this.cmd.boldOn);
+    lr('TEST PRINT', formatDate(now, 'dd/MM/yy', 'en-US'));
+    lr('Payment: UPI', formatDate(now, 'hh:mm a', 'en-US'));
+    push(...this.cmd.boldOff);
     line('1234567890'.repeat(Math.ceil(W / 10)).slice(0, W));
-    lr('Item name on the left', 'Rs.123.45');
-    separator('-');
-    push(...this.cmd.alignCenter);
     push(...this.cmd.textTall);
-    center('Printer working!');
-    push(...this.cmd.textNormal);
+    lr('Sample total', 'Rs.560.00');
+    push(...this.cmd.textBody);
+    push(...this.cmd.alignCenter);
+    center(opts.autoCut ? 'End of test' : 'Tear below this line');
     this.finish(w, opts);
     return new Uint8Array(w.bytes);
   }

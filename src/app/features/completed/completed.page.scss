@@ -25,6 +25,14 @@ $radius:  14px;
 // ═══════════════════════════════════════════
 //  HEADER
 // ═══════════════════════════════════════════
+.usb-link {
+  color: #a53e0b;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .cmp-header {
   display: flex;
   align-items: flex-start;

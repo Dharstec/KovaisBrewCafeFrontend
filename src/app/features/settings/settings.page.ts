@@ -47,6 +47,7 @@ export class SettingsPage implements OnInit {
   readonly isAdmin = this.auth.isAdmin();
   readonly user = this.auth.getUser();
   readonly isAndroid = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
+  readonly siteOrigin = typeof window !== 'undefined' ? window.location.origin : '';
 
   tab: SettingsTab = 'printer';
 
@@ -134,6 +135,33 @@ export class SettingsPage implements OnInit {
     return JSON.stringify(this.composed()) !== JSON.stringify(this.store.value);
   }
 
+  get discovering(): boolean {
+    return this.bridgeState === 'checking' || this.loadingPrinters;
+  }
+
+  get usb58(): boolean {
+    return this.s.method === 'bridge' && this.targetType === 'system' && this.s.paper === 58;
+  }
+
+  get missingPrinter(): boolean {
+    return this.s.method === 'bridge' && !(this.targetType === 'system' ? this.targetName : this.targetHost).trim();
+  }
+
+  /** Change only the draft. The cashier can check the queue and test it before saving. */
+  async setupPos58() {
+    if (this.discovering) return;
+    const { bridgeUrl } = defaultPrinterSettings();
+    this.s = {
+      ...this.s, method: 'bridge', paper: 58, columns: DEFAULT_COLUMNS[58],
+      copies: 1, tearFeed: 2, printLogo: false, autoCut: false, openDrawer: false,
+      bridgeUrl, bridgeToken: this.s.bridgeUrl === bridgeUrl ? this.s.bridgeToken : '',
+    };
+    this.targetType = 'system';
+    this.targetName = '';
+    this.bridgePrinterList = [];
+    await this.checkBridge();
+  }
+
   setMethod(m: PrintMethod) {
     this.s.method = m;
     if (m === 'bridge' && this.bridgeState === 'unknown') void this.checkBridge();
@@ -182,13 +210,14 @@ export class SettingsPage implements OnInit {
   }
 
   async checkBridge() {
+    if (this.discovering) return;
     this.bridgeState = 'checking';
     this.bridgeInfo = '';
     try {
       const h = await this.receiptPrint.bridgeHealth(this.composed());
       this.bridgeState = 'ok';
       this.bridgeInfo = `Connected · version ${h.version || '?'} on ${h.platform || 'this PC'}`;
-      if (this.targetType === 'system') void this.listPrinters();
+      if (this.s.method === 'bridge' && this.targetType === 'system') await this.listPrinters();
     } catch (e) {
       this.bridgeState = 'down';
       this.bridgeInfo = apiErrorMessage(e, 'Print Bridge is not answering.');
@@ -196,10 +225,18 @@ export class SettingsPage implements OnInit {
   }
 
   async listPrinters() {
+    if (this.discovering) return;
     this.loadingPrinters = true;
     try {
       this.bridgePrinterList = await this.receiptPrint.bridgePrinters(this.composed());
-      if (!this.targetName && this.bridgePrinterList.length === 1) this.targetName = this.bridgePrinterList[0].name;
+      // An office printer or "Microsoft Print to PDF" may be the only queue.
+      // Leave the choice to the cashier unless the 58 mm USB match is unique.
+      if (!this.targetName && this.usb58) {
+        const matches = this.bridgePrinterList.filter(p =>
+          (!p.port || /^USB\d+$/i.test(p.port)) && /\b(?:POS[- _]*H?|HOP[- _]*H)58\b/i.test(p.name)
+        );
+        if (matches.length === 1) this.targetName = matches[0].name;
+      }
     } catch (e) {
       this.toast.error('Could not list printers', apiErrorMessage(e));
     } finally {

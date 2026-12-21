@@ -49,6 +49,13 @@ export class ReceiptPrintService {
     return this.settings.value.method !== 'none';
   }
 
+  /** Windows browser printing can feed the full fixed 58 × 210 mm sheet. */
+  get offerUsbSetup(): boolean {
+    const s = this.settings.value;
+    return s.method === 'browser' && s.paper === 58 &&
+      typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
+  }
+
   get autoPrint(): boolean {
     return this.enabled && this.settings.value.autoPrint;
   }

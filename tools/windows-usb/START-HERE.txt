@@ -1,0 +1,41 @@
+Kovai's Brew Cafe | Windows USB printing | AT POS HOP-H58
+
+On the Windows billing computer
+
+1. Connect the printer by USB. Check that POS-58-Series is installed
+   in Windows. Install Node.js LTS from https://nodejs.org/ if needed.
+2. Extract the entire ZIP into a folder in Documents. Close any older
+   Print Bridge window. Double-click Start Printer.bat.
+3. On first use, paste the cafe website address shown in Settings >
+   Printer and press Enter. Check that the allowed site matches your
+   billing website. Leave the window open. Open Start Printer.bat
+   again after restarting Windows.
+4. In Chrome or Edge, select Settings > Printer > Set up POS-58 USB.
+   If prompted, allow local network access for your billing site.
+   Confirm POS-58-Series on the correct USB port. If needed, use Find
+   printers or type the exact Windows printer name.
+5. Select Test print once. Check the numbers, date, payment and last
+   line. Select Save. Settings apply to this browser on this PC.
+
+Paper and print quality
+
+Direct USB sends printer text and uses Rs. for rupees. It skips the
+fixed 58 x 210 mm browser sheet. Start with 58 mm, 32 characters per
+line, one copy and 2 extra lines before tearing. Keep auto-cut off.
+If the last line is hidden, increase the extra lines by one. If too
+much paper feeds out, reduce by one. Keep enough room to tear cleanly.
+The optional logo needs GS v 0 graphics support. Test before saving.
+
+If the printer's own self-test also has faded or missing text, try
+a fresh thermal roll. Contact the printer supplier if that persists.
+
+Troubleshooting
+
+* A browser print dialog means browser printing is still selected.
+  Repeat steps 4 and 5 in the browser you use for billing.
+* Check that http://127.0.0.1:9123/health shows "ok" set to true.
+  If the allowed site is wrong, close the printer window, delete
+  POS-site.txt in the extracted folder and repeat steps 2 and 3.
+* If Windows rejects a RAW job, ask the printer supplier for the
+  correct ESC/POS USB driver. Check the Windows queue before retrying
+  so you avoid printing an extra copy.
