@@ -11,7 +11,7 @@ import {
   BridgeTarget, PrintMethod, PrinterSettings, PrinterSettingsService, defaultPrinterSettings
 } from '../../core/services/printer-settings.service';
 import { DOTS_PER_MM } from '../../core/services/receipt-raster';
-import { BridgePrinter, isPos58Usb, pos58Settings, printerFault } from '../../core/services/pos58';
+import { BridgePrinter, isPos58Usb, pos58Settings, printerFault, WINDOWS_KIT } from '../../core/services/pos58';
 import { Pos58SetupComponent } from '../../shared/pos58-setup.component';
 import { ReceiptPrintService } from '../../core/services/receipt-print.service';
 import { ShopProfileService, toReceiptShop } from '../../core/services/shop-profile.service';
@@ -50,6 +50,7 @@ export class SettingsPage implements OnInit {
   readonly isAdmin = this.auth.isAdmin();
   readonly user = this.auth.getUser();
   readonly isAndroid = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
+  readonly kit = WINDOWS_KIT;
   readonly siteOrigin = typeof window !== 'undefined' ? window.location.origin : '';
 
   tab: SettingsTab = 'printer';
@@ -237,7 +238,7 @@ export class SettingsPage implements OnInit {
     this.saveError = '';
     this.s = this.copy(this.store.value);
     this.readTarget(this.s.target);
-    this.printResult = 'Direct USB saved. Use Test print once to check USB TEST and the tear edge.';
+    this.printResult = 'Direct USB saved. Future bills skip the browser print dialog. No test needed.';
   }
 
   resetPrinter() {

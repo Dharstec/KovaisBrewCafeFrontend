@@ -25,8 +25,8 @@
     <section class="ui-card direct-start" *ngIf="receiptPrint.offerUsbSetup && s.method === 'browser' && s.paper === 58">
       <div>
         <h2>Remove the gap between receipts</h2>
-        <p><b>BROWSER TEST</b> means Chrome or Edge still controls the paper. To print just the bill and tear space, run
-          <b>Start Printer.bat</b> on this PC and allow local network access when asked.</p>
+        <p>On the Windows PC connected to the printer, <a [href]="kit" download>download the Windows kit</a> and extract it.
+          Open <b>Start Printer.bat</b> and keep it running. Allow local network access if asked.</p>
         <p *ngIf="!dirty">Select <b>Use AT POS USB</b> to save the printer with the logo, ₹ and two lines of tear space. Setup uses no paper.</p>
         <p *ngIf="dirty">Save your changes to enable USB setup.</p>
       </div>
@@ -47,6 +47,10 @@
           <span class="ui-hint" *ngIf="!s.useRollLength">For custom page sizes. A fixed sheet can centre the bill and leave space above the logo.</span>
         </div>
         <ng-container *ngIf="isWindows && s.method === 'browser' && s.paper === 58">
+          <label class="ui-check">
+            <input type="checkbox" [(ngModel)]="s.keepBrowser">
+            Always use browser printing on this PC
+          </label>
           <details>
             <summary>Keep using the browser print dialog</summary>
             <p>Chrome can show a 58 × 210 mm sheet even with margins set to None. Check these settings if the gap remains.</p>
@@ -78,12 +82,11 @@
         <h2>Windows USB kit and manual setup</h2>
         <p>Use this setup for a different printer or if automatic detection fails.</p>
         <ol>
-          <li>If you already have the portable kit, extract it and open <b>Start Printer.bat</b>.
-            Otherwise install <a href="https://nodejs.org/" target="_blank" rel="noopener">Node.js LTS</a> and extract the
-            <a href="assets/Windows-USB.zip?v=1.0.3" download>small Windows USB kit</a>.</li>
+          <li>Extract the <a [href]="kit" download>Windows USB kit</a>. Open <b>Start Printer.bat</b>.
+            On Windows x64 it can download Node.js to the extracted folder if needed.</li>
           <li>Keep <b>Start Printer.bat</b> open. If prompted, enter <code>{{ siteOrigin }}</code>.</li>
           <li>Choose <b>Set up POS-58 USB</b> and allow local network access if asked.
-            Confirm the printer and choose a <b>USB receipt style</b> below. Use <b>Test print</b> once, then <b>Save</b>.</li>
+            Confirm the printer and choose a <b>USB receipt style</b> below. Click <b>Save</b>.</li>
         </ol>
       </div>
       <div class="usb-actions">

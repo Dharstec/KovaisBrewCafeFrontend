@@ -139,6 +139,105 @@ describe('Direct printer confirmations', () => {
     });
   });
 
+  describe('Windows 58 mm browser jobs', () => {
+    let store: { value: PrinterSettings; save: jasmine.Spy };
+    let dialog: jasmine.Spy;
+
+    beforeEach(() => {
+      spyOnProperty(navigator, 'userAgent', 'get').and.returnValue('Windows NT 10.0');
+      store = TestBed.inject(PrinterSettingsService) as unknown as typeof store;
+      store.value = { ...settings, method: 'browser', paper: 58, keepBrowser: false };
+      store.save = jasmine.createSpy('save').and.callFake((next: PrinterSettings) => {
+        store.value = next;
+        return true;
+      });
+      dialog = spyOn(window, 'print').and.callFake(() => window.dispatchEvent(new Event('afterprint')));
+      TestBed.createComponent(PrintHostComponent).detectChanges();
+    });
+
+    it('allows skipping a saved sale or reprint without printing, recording, or accessing the helper', async () => {
+      const pending = printer.printBill({ ...bill(), print_count: 1 });
+      expect(printer.pendingBill()).toBe(21496);
+      await expectAsync(printer.printBill(bill())).toBeRejectedWithError(/previous bill/);
+      printer.finishPrinterChoice('cancel');
+      expect(await pending).toEqual({ printed: false, duplicate: false });
+      expect(printer.pendingBill()).toBeNull();
+      expect(request).not.toHaveBeenCalled();
+      expect(dialog).not.toHaveBeenCalled();
+      expect(markPrinted).not.toHaveBeenCalled();
+      expect(store.save).not.toHaveBeenCalled();
+    });
+
+    it('does not send through another tab’s newly selected printer', async () => {
+      const pending = printer.printBill(bill());
+      store.value = { ...settings, method: 'bridge' };
+      printer.finishPrinterChoice('browser');
+      expect((await pending).printed).toBeFalse();
+      expect(request).not.toHaveBeenCalled();
+      expect(dialog).not.toHaveBeenCalled();
+      expect(markPrinted).not.toHaveBeenCalled();
+    });
+
+    it('keeps a failed USB choice pending, then sends two separate trimmed reprints after one setup', async () => {
+      const pending = printer.printBill({ ...bill(), print_count: 1 });
+      spyOn(printer, 'bridgeHealth').and.resolveTo({ version: '1', platform: 'win32' });
+      const list = spyOn(printer, 'bridgePrinters').and.resolveTo([]);
+      await expectAsync(printer.activatePos58()).toBeRejectedWithError(/No POS-58/);
+      expect(printer.pendingBill()).toBe(21496);
+      expect(request).not.toHaveBeenCalled();
+      expect(markPrinted).not.toHaveBeenCalled();
+      list.and.resolveTo([{ name: 'POS-58-Series', port: 'USB001', status: 'Normal' }]);
+      await printer.activatePos58();
+      request.and.callFake(confirmJob);
+      printer.finishPrinterChoice('usb');
+      expect((await pending).duplicate).toBeTrue();
+      expect((await printer.printBill({ ...bill(), print_count: 2 })).duplicate).toBeTrue();
+      expect(dialog).not.toHaveBeenCalled();
+      expect(markPrinted).toHaveBeenCalledTimes(2);
+      expect(request).toHaveBeenCalledTimes(2);
+      for (const call of request.calls.all()) {
+        const job = JSON.parse(call.args[1].body);
+        expect(job.copies).toBe(1);
+        const data = atob(job.data);
+        expect(data.startsWith('\x1b@\x1dv0')).toBeTrue();
+        let offset = 2;
+        while (data.startsWith('\x1dv0', offset)) {
+          const rows = data.charCodeAt(offset + 6);
+          offset += 8 + 48 * rows;
+        }
+        expect(data.slice(10, 10 + 48)).toMatch(/[^\x00]/);
+        expect(data.slice(offset - 48, offset)).toMatch(/[^\x00]/);
+        expect(data.slice(offset)).toBe('\x1bd\x02');
+      }
+    });
+
+    it('uses the dialog once or keeps it for future bills only when requested', async () => {
+      const first = printer.printBill(bill());
+      printer.finishPrinterChoice('browser');
+      await first;
+      expect(store.save).not.toHaveBeenCalled();
+      const second = printer.printBill(bill());
+      expect(printer.pendingBill()).toBe(21496);
+      store.save.and.returnValue(false);
+      expect(() => printer.finishPrinterChoice('browser', true)).toThrowError(/remember/);
+      expect(dialog).toHaveBeenCalledTimes(1);
+      store.save.and.callFake((next: PrinterSettings) => { store.value = next; return true; });
+      printer.finishPrinterChoice('browser', true);
+      await second;
+      expect(store.value.keepBrowser).toBeTrue();
+      await printer.printBill(bill());
+      expect(dialog).toHaveBeenCalledTimes(3);
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    it('does not prompt on 80 mm paper', async () => {
+      store.value.paper = 80;
+      await printer.printBill(bill());
+      expect(dialog).toHaveBeenCalledTimes(1);
+      expect(request).not.toHaveBeenCalled();
+    });
+  });
+
   describe('58 mm receipt graphics', () => {
     let usb: PrinterSettings;
     let browser: jasmine.Spy;

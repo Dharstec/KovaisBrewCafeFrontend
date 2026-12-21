@@ -16,6 +16,8 @@ function posOrigin(input) {
   return url.protocol === 'https:' || local ? url.origin : null;
 }
 
+const cafeSite = 'https://kovaisbrewcafe.com';
+
 async function start() {
   const file = path.join(__dirname, 'POS-site.txt');
   let origin;
@@ -23,12 +25,13 @@ async function start() {
     origin = posOrigin(fs.readFileSync(file, 'utf8'));
     if (!origin) throw new Error('Invalid site. Delete POS-site.txt and open Start Printer.bat again.');
   } else {
-    console.log('Copy the website address shown in Settings > Printer.');
+    console.log('Your billing site must match the address in Chrome or Edge.');
     console.log('Only allow the billing site you trust to use this printer.');
     const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
     try {
       while (!origin) {
-        origin = posOrigin(await prompt.question('Paste the POS address starting with https:// and press Enter > '));
+        const answer = await prompt.question('Press Enter for ' + cafeSite + ' or paste your billing address > ');
+        origin = answer.trim() ? posOrigin(answer) : cafeSite;
         if (!origin) console.log('Paste one complete HTTPS address from your billing site.');
       }
     } finally {
@@ -38,8 +41,9 @@ async function start() {
   }
   console.log('Allowed POS site', origin);
   console.log('Leave this window open while billing. Close it to stop the printer service.');
-  console.log('In the same Chrome or Edge profile you use for billing, open', origin + '/settings?tab=printer');
-  console.log('Click Use AT POS USB. Allow local network access if asked. Then look for Direct USB.');
+  console.log('In the same Chrome or Edge profile you use for billing, open', origin + '/completed');
+  console.log('Click Use AT POS USB. Allow local network access if asked. Look for Direct USB.');
+  console.log('If a bill is waiting, Use USB & print bill sends that one receipt.');
   console.log('Older app? Use Set up POS-58 USB, select Match browser receipt and Save.');
   console.log('BROWSER TEST or a Chrome print dialog means the app is still using browser printing.');
   process.env.ALLOWED_ORIGINS = origin;

@@ -8,8 +8,8 @@ import { ToastService } from '../core/services/toast.service';
   standalone: true,
   template: `
     <button type="button" [disabled]="disabled || printer.connectingUsb" (click)="activate()"
-            title="Save the Windows POS-58 USB printer for this browser. No test receipt will print.">
-      {{ printer.connectingUsb ? 'Checking USB…' : 'Use AT POS USB' }}
+            [title]="printBill ? 'Save the USB printer and print this bill once' : 'Save the Windows POS-58 USB printer for this browser. No test receipt will print.'">
+      {{ printer.connectingUsb ? 'Checking USB…' : printBill ? 'Use USB & print bill' : 'Use AT POS USB' }}
     </button>
     @if (error && !compact) { <span role="alert">{{ error }}</span> }
   `,
@@ -19,6 +19,7 @@ import { ToastService } from '../core/services/toast.service';
       font: inherit; font-weight: 700; font-size: 12px; border: 1px solid #a33e09; border-radius: 8px;
       color: #fff; background: #ab410a; padding: 6px 10px; min-height: 32px; white-space: nowrap;
     }
+    :host(.primary) button { width: 100%; padding: 11px 16px; font-size: 14px; }
     button:hover { background: #8a3105; }
     button:disabled { opacity: .65; cursor: wait; }
     span { color: #991b1b; font-size: 13px; flex-basis: 100%; overflow-wrap: anywhere; }
@@ -29,6 +30,7 @@ export class Pos58SetupComponent {
   private toast = inject(ToastService);
   @Input() disabled = false;
   @Input() compact = false;
+  @Input() printBill = false;
   @Output() activated = new EventEmitter<void>();
   error = '';
 

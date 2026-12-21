@@ -1,24 +1,25 @@
 Kovai's Brew Cafe | Windows printing | AT POS HOP-H58
 
-Stop the blank gap between receipts
+Set up on the Windows PC connected to the printer
 
-BROWSER TEST on the slip or Chrome's 58 x 210 mm preview means the
-billing app still sends pages through the Windows driver. The USB
-cable alone does not select direct printing in the billing app.
+If Chrome opens a print dialog, Windows still controls paper length.
+Direct USB skips the 58 x 210 mm sheet. Setup alone uses no paper.
 
-1. On the Windows billing PC, extract the whole ZIP to a new folder.
-   Close any older printer helper first. Double-click Start Printer.bat.
-   Keep it open while billing. Open it again after a Windows restart.
-   The portable kit includes Node.js for Windows x64 and is set to
-   https://kovaisbrewcafe.com. The small kit requires Node.js LTS
-   from https://nodejs.org/ and asks for your billing address.
-2. In the same browser and profile used for sales, go to Completed
-   and click Use AT POS USB. Allow local network access for your
-   billing site if asked. Look for Direct USB and POS-58-Series.
-   This saves the setting on this PC without printing anything.
-3. Open Settings > Printer. Select Test print once if needed. Look
-   for USB TEST and a complete bottom line. If the browser print
-   window opens, cancel it. Follow the manual steps below.
+1. Extract all files to a new folder. Close any older printer helper.
+   Open Start Printer.bat. Keep it open during billing. Open it again
+   after restarting the computer.
+   The portable kit includes Node.js for Windows x64. The small kit
+   uses an installed Node.js 18 or later, or offers to download a
+   verified portable copy from nodejs.org. Type Y if you want it.
+   If asked, press Enter for https://kovaisbrewcafe.com or paste your
+   own billing site address. Only allow a site you trust.
+2. In the Chrome or Edge profile you use for billing, open Completed
+   and click Use AT POS USB. Allow local network access for the billing
+   site if asked. Look for Direct USB and POS-58-Series. You are done.
+3. If a bill is already waiting, Use USB & print bill saves the setting
+   and sends that one receipt. Skip printing leaves it in Completed.
+   If Chrome still opens its print window, cancel and check the active
+   printer on that PC before using more paper.
 
 Manual setup or older app
 
@@ -55,7 +56,7 @@ Troubleshooting direct USB
   active printer in Settings. Use the same browser profile and site.
 * Check that http://127.0.0.1:9123/health shows "ok" set to true.
   If the allowed site is wrong, close the printer window, delete
-  POS-site.txt in the extracted folder and repeat steps 2 and 3.
+  POS-site.txt in the extracted folder and repeat steps 1 and 2.
 * If Windows rejects a RAW job, ask the printer supplier for the
   correct ESC/POS USB driver. Check the Windows queue before retrying
   so you avoid printing an extra copy.
@@ -65,3 +66,17 @@ POS-58-Series properties. Under Device Settings, look for Blank space
 at page's end and choose Do not print if available. Set Feed distance
 after print to the shortest distance that still clears the footer.
 These options and their effect vary by driver.
+
+Optional check for a gap between two bills
+
+1. Wait until the Windows print queue is empty. In the extracted kit,
+   open Check Gap.bat. It looks for one idle USB POS-58 printer.
+   Press Enter to cancel or type PRINT and press Enter to send two
+   small labels. This runs independently of Chrome and the billing app.
+2. Leave both labels together. Do not press FEED. Compare USB A with
+   USB B. Each label is a separate Windows job with two tear lines.
+3. A small gap means direct USB can print close together. Select
+   Use AT POS USB in the app. The check does not change your settings.
+   If a large gap remains, keep the strip for printer support. Check
+   the Windows queue and the printer's feed settings before printing
+   more bills. If a label is missing, check for pending jobs first.

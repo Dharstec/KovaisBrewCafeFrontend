@@ -22,6 +22,7 @@ export type BridgeTarget =
 export interface PrinterSettings {
   method: PrintMethod;
   paper: PaperWidth;
+  keepBrowser: boolean;     // explicitly skip the Windows USB offer before a 58 mm bill
   useRollLength: boolean;   // use the driver's roll form, with content at the leading edge
   matchBrowser: boolean;    // send the rendered 58 mm receipt as black dots over USB
   printLogo: boolean;       // opt in for direct printers that support raster graphics
@@ -47,6 +48,7 @@ export function defaultPrinterSettings(): PrinterSettings {
   return {
     method: isAndroid() ? 'rawbt' : 'browser',
     paper: 58,
+    keepBrowser: false,
     useRollLength: typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent),
     matchBrowser: false,
     printLogo: false,
@@ -136,6 +138,7 @@ export class PrinterSettingsService implements OnDestroy {
     return {
       method,
       paper,
+      keepBrowser: s.keepBrowser === true && method === 'browser' && paper === 58,
       useRollLength: typeof s.useRollLength === 'boolean' ? s.useRollLength : d.useRollLength,
       matchBrowser: s.matchBrowser === true && method === 'bridge' && target.type === 'system' && paper === 58,
       printLogo: s.printLogo === true,

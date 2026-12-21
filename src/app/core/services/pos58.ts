@@ -1,6 +1,8 @@
 import { defaultPrinterSettings, PrinterSettings } from './printer-settings.service';
 import { DEFAULT_COLUMNS } from './printer.service';
 
+export const WINDOWS_KIT = 'assets/Windows-USB.zip?v=1.0.4';
+
 export interface BridgePrinter { name: string; driver?: string; port?: string; status?: string; }
 
 export function isPos58Usb(printer: BridgePrinter): boolean {

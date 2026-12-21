@@ -4,18 +4,7 @@ title AT POS - Check Printer
 echo AT POS - Windows USB check
 echo This check does not print or change settings.
 echo.
-if exist "%~dp0runtime\node.exe" (
-  echo Portable Node.js version
-  "%~dp0runtime\node.exe" --version
-) else (
-  where node.exe >nul 2>nul
-  if errorlevel 1 (
-    echo [Check] Extract the entire portable kit or install Node.js LTS to run Start Printer.bat.
-  ) else (
-    echo Node.js version
-    node.exe --version
-  )
-)
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0Get-Runtime.ps1"
 echo.
 powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; try { $s = Get-Service -Name Spooler; Write-Host 'Print Spooler' $s.Status; if ($s.Status -ne 'Running') { Write-Host 'Start the Windows Print Spooler before billing.'; exit 1 }; $printers = @(Get-Printer | Where-Object { $_.Name -match 'POS|HOP|58' -or $_.PortName -match '^USB' }); if ($printers.Count -eq 0) { Write-Host 'No receipt or USB printer found. Check power, USB cable and driver.' }; foreach ($p in $printers) { Write-Host 'Printer' $p.Name '-' $p.PortName '-' $p.PrinterStatus; try { $jobs = @(Get-PrintJob -PrinterName $p.Name); Write-Host 'Jobs in queue' $jobs.Count } catch { Write-Host 'Cannot read this queue.' } } } catch { Write-Host 'Cannot list printers. Check Windows Printers and scanners.' }"
 echo.

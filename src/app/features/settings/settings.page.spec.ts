@@ -37,7 +37,7 @@ describe('Windows USB receipt setup', () => {
 
   it('shows the kit and only tests or saves after an explicit choice', async () => {
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('.usb-setup a[download]')?.getAttribute('href')).toBe('assets/Windows-USB.zip?v=1.0.3');
+    expect(root.querySelector('.usb-setup a[download]')?.getAttribute('href')).toBe('assets/Windows-USB.zip?v=1.0.4');
     expect(root.querySelector('.usb-setup code')?.textContent).toBe(window.location.origin);
     expect(page.targetName).toBe('Office printer');
     expect(print.bridgeHealth).not.toHaveBeenCalled();

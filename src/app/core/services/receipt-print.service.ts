@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { BillApi } from '../api/bill.api';
 import { Bill } from '../models/bill.model';
@@ -43,6 +43,36 @@ export class ReceiptPrintService {
   private shops    = inject(ShopProfileService);
   private host     = inject(PrintHostService);
   private bills    = inject(BillApi);
+
+  // Hold only the print request. Checkout is complete and the bill remains in Completed.
+  private readonly choice = signal<number | null>(null);
+  readonly pendingBill = this.choice.asReadonly();
+  private finishChoice?: (settings: PrinterSettings | null) => void;
+
+  private choosePrinter(id: number): Promise<PrinterSettings | null> {
+    return new Promise(resolve => {
+      this.finishChoice = resolve;
+      this.choice.set(id);
+    });
+  }
+
+  /** Only an explicit choice can release the pending bill. Closing never prints. */
+  finishPrinterChoice(method: 'browser' | 'usb' | 'cancel', rememberBrowser = false): void {
+    if (!this.finishChoice || (this.connecting && method !== 'cancel')) return;
+    const current = this.settings.value;
+    let selected: PrinterSettings | null = null;
+    if (method === 'usb' && this.direct58Name) selected = current;
+    if (method === 'browser' && this.offerUsbSetup) {
+      if (rememberBrowser && !current.keepBrowser && !this.settings.save({ ...current, keepBrowser: true })) {
+        throw new Error('Could not remember browser printing. Uncheck the box to print once.');
+      }
+      selected = this.settings.value;
+    }
+    const release = this.finishChoice;
+    this.finishChoice = undefined;
+    this.choice.set(null);
+    release(selected);
+  }
 
   /** False when this device is set to never print. */
   get enabled(): boolean {
@@ -113,10 +143,14 @@ export class ReceiptPrintService {
    */
   async printBill(bill: Bill): Promise<{ printed: boolean; duplicate: boolean }> {
     if (this.connecting) throw new Error('Wait for USB setup to finish, then print this bill from Completed.');
-    const s = this.settings.value;
-    if (s.method === 'none') return { printed: false, duplicate: false };
+    if (this.finishChoice) throw new Error('Finish choosing a printer for the previous bill first.');
+    const current = this.settings.value;
+    if (current.method === 'none') return { printed: false, duplicate: false };
+    const s = this.offerUsbSetup && !current.keepBrowser ? await this.choosePrinter(bill.id) : current;
+    if (!s) return { printed: false, duplicate: false };
 
     const shop = await this.shops.receipt();
+    if (s !== this.settings.value) throw new Error('Printer settings changed. Check the active printer before printing.');
     const duplicate = s.markDuplicates && (bill.print_count || 0) > 0;
     const view = this.printer.toReceiptView(billToReceiptSource(bill, duplicate));
     await this.sendReceipt(view, shop, s);

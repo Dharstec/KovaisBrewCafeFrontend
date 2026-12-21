@@ -4,5 +4,9 @@
 
 <app-toast></app-toast>
 
+@if (printer.pendingBill() !== null) {
+  <app-receipt-choice></app-receipt-choice>
+}
+
 <!-- receipts and reports for the browser print dialog -->
 <app-print-host></app-print-host>

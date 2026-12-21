@@ -45,6 +45,19 @@ describe('Printer preferences on a till', () => {
     }
   });
 
+  it('asks legacy Windows profiles once and remembers an explicit browser choice only for 58 mm', () => {
+    localStorage.setItem(key, JSON.stringify({ method: 'browser', paper: 58 }));
+    notifyStorageChange();
+    expect(store.value.keepBrowser).toBeFalse();
+    store.save({ ...store.value, keepBrowser: true });
+    notifyStorageChange();
+    expect(store.value.keepBrowser).toBeTrue();
+    store.save({ ...store.value, paper: 80 });
+    expect(store.value.keepBrowser).toBeFalse();
+    store.save({ ...usb, keepBrowser: true });
+    expect(store.value.keepBrowser).toBeFalse();
+  });
+
   it('reports failure and keeps the active queue when a write is blocked', () => {
     store.save(usb);
     const draft = { ...usb, tearFeed: 4 };
