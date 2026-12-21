@@ -95,12 +95,12 @@ describe('Direct printer confirmations', () => {
       expect(printer.connectingUsb).toBeFalse();
     });
 
-    it('saves the sole USB receipt printer with one copy, two tear lines and the same café layout', async () => {
+    it('saves the sole USB receipt printer with one copy, no extra feed and the same café layout', async () => {
       printers.and.resolveTo([queue, { name: 'Office printer', port: 'USB002' }]);
       expect(await printer.activatePos58()).toBe(queue.name);
       expect(store.save).toHaveBeenCalledOnceWith(jasmine.objectContaining({
         target: { type: 'system', name: queue.name }, method: 'bridge', matchBrowser: true, paper: 58,
-        copies: 1, columns: 32, tearFeed: 2, autoCut: false, openDrawer: false, autoPrint: false,
+        copies: 1, columns: 32, tearFeed: 0, autoCut: false, openDrawer: false, autoPrint: false,
         markDuplicates: false, bridgeToken: 'local',
       }));
       expect(printer.direct58Name).toBe(queue.name);
@@ -207,8 +207,27 @@ describe('Direct printer confirmations', () => {
         }
         expect(data.slice(10, 10 + 48)).toMatch(/[^\x00]/);
         expect(data.slice(offset - 48, offset)).toMatch(/[^\x00]/);
-        expect(data.slice(offset)).toBe('\x1bd\x02');
+        expect(data.length).toBe(offset); // No trailing line advance, cut or form feed.
       }
+    });
+
+    it('prints successive browser receipts from the logo to the actual footer with no 58 mm tear guide', async () => {
+      store.value = { ...store.value, keepBrowser: true, useRollLength: true };
+      dialog.and.callFake(() => {
+        const area = document.getElementById('printArea')!;
+        const receipt = area.querySelector<HTMLElement>('.rc')!;
+        expect(receipt.querySelector('.rc-guide')).toBeNull();
+        expect(receipt.firstElementChild?.firstElementChild?.classList.contains('rc-logo')).toBeTrue();
+        expect(receipt.lastElementChild?.textContent).toContain(DEFAULT_RECEIPT_SHOP.social);
+        expect(getComputedStyle(receipt).paddingBottom).toBe('0px');
+        expect(document.getElementById('receipt-page')?.textContent).toContain('size: auto; margin: 0');
+        window.dispatchEvent(new Event('afterprint'));
+      });
+      await printer.printBill(bill());
+      await printer.printBill({ ...bill(), id: 21497, print_count: 1 });
+      expect(dialog).toHaveBeenCalledTimes(2);
+      expect(request).not.toHaveBeenCalled();
+      expect(markPrinted).toHaveBeenCalledTimes(2);
     });
 
     it('uses the dialog once or keeps it for future bills only when requested', async () => {

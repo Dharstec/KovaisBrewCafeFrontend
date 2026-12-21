@@ -17,7 +17,7 @@ import { Pos58SetupComponent } from './pos58-setup.component';
       </header>
       <h2 id="route-title">How should this bill print?</h2>
       @if (printer.offerUsbSetup) {
-        <p>Browser printing can feed a full 58 × 210 mm sheet. Direct USB sends just the receipt and two tear lines.</p>
+        <p>Browser printing can feed a full 58 × 210 mm sheet. Direct USB stops at the last printed line.</p>
         <section>
           <strong>AT POS · 58 mm USB</strong>
           <ol>

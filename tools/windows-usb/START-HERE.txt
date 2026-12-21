@@ -27,7 +27,7 @@ Manual setup or older app
    POS-58-Series printer on its USB port. For a different printer
    name, use Find printers or enter the exact Windows printer name.
 2. Under USB receipt style select Match browser receipt for the logo
-   and rupee symbol. Use 58 mm, one copy, no cutter and 2 tear lines.
+   and rupee symbol. Use 58 mm, one copy, no cutter and 0 extra lines.
    Click Save. Check that the active printer is POS-58-Series.
 3. Test once. If graphics are incomplete or garbled choose Printer
    text and Save. Its test ends with "Tear below this line".
@@ -37,8 +37,9 @@ Manual setup or older app
 Paper and print quality
 
 Direct USB skips the fixed browser sheet. Printer text uses Rs. for
-rupees. Start with 58 mm, 32 characters per line, one copy and 2 extra
-lines before tearing. Keep auto-cut off.
+rupees. For consecutive bills use 58 mm, 32 characters per line, one
+copy and 0 extra lines before tearing. Keep auto-cut off. On existing
+tills open Settings > Printer > Extra lines before tearing and Save.
 If the last line is hidden, increase the extra lines by one. If too
 much paper feeds out, reduce by one. Keep enough room to tear cleanly.
 The optional logo and Match browser receipt need GS v 0 graphics
@@ -63,9 +64,10 @@ Troubleshooting direct USB
 
 If you choose to stay with browser printing, Paper Settings.bat opens
 POS-58-Series properties. Under Device Settings, look for Blank space
-at page's end and choose Do not print if available. Set Feed distance
-after print to the shortest distance that still clears the footer.
-These options and their effect vary by driver.
+at page's end and choose Do not print. For a manual blade, choose
+Paper Cutting > No Cutting [No Feeding]. Set Feed distance after print
+to the shortest distance that clears the footer. Apply the settings.
+Only use options offered by your driver.
 
 Optional check for a gap between two bills
 
@@ -74,8 +76,9 @@ Optional check for a gap between two bills
    Press Enter to cancel or type PRINT and press Enter to send two
    small labels. This runs independently of Chrome and the billing app.
 2. Leave both labels together. Do not press FEED. Compare USB A with
-   USB B. Each label is a separate Windows job with two tear lines.
-3. A small gap means direct USB can print close together. Select
+   USB B. Each label is a separate Windows job. The app sends zero
+   extra lines between them. Three lines after B reveal both labels.
+3. Touching labels mean direct USB can print close together. Select
    Use AT POS USB in the app. The check does not change your settings.
    If a large gap remains, keep the strip for printer support. Check
    the Windows queue and the printer's feed settings before printing

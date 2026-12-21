@@ -27,7 +27,7 @@
         <h2>Remove the gap between receipts</h2>
         <p>On the Windows PC connected to the printer, <a [href]="kit" download>download the Windows kit</a> and extract it.
           Open <b>Start Printer.bat</b> and keep it running. Allow local network access if asked.</p>
-        <p *ngIf="!dirty">Select <b>Use AT POS USB</b> to save the printer with the logo, ₹ and two lines of tear space. Setup uses no paper.</p>
+        <p *ngIf="!dirty">Select <b>Use AT POS USB</b> to save the printer with the logo, ₹ and zero extra lines between bills. Setup uses no paper.</p>
         <p *ngIf="dirty">Save your changes to enable USB setup.</p>
       </div>
       <app-pos58-setup [disabled]="dirty || testing || previewing" (activated)="usbActivated()"></app-pos58-setup>
@@ -57,7 +57,8 @@
             <ol>
               <li>Open <b>POS-58-Series → Printer properties → Device Settings</b> in Windows.</li>
               <li>If available, set <b>Blank space at page’s end</b> to <b>Do not print</b> or <b>No blank</b>.</li>
-              <li>Use the shortest <b>Feed distance after print</b> that clears the footer. Apply the changes.</li>
+              <li>For the manual tear bar, set <b>Paper Cutting</b> to <b>No Cutting [No Feeding]</b> if available.</li>
+              <li>Choose the shortest <b>Feed distance after print</b> that clears the footer. Click <b>Apply</b>.</li>
             </ol>
           </details>
         </ng-container>
@@ -73,7 +74,7 @@
           About {{ receipt.pageMm }} mm of content
           <span *ngIf="receipt.paper === 58 && receipt.pageMm < 210">A 210 mm preview leaves {{ 210 - receipt.pageMm }} mm unused. Actual feed varies by driver.</span>
         </figcaption>
-        <figcaption *ngIf="usb58">About {{ receipt.imageMm }} mm plus tear space</figcaption>
+        <figcaption *ngIf="usb58">About {{ receipt.imageMm }} mm · {{ s.autoCut ? 'Auto-cut' : s.tearFeed ? s.tearFeed + ' extra line(s)' : 'No extra feed' }}</figcaption>
       </figure>
     </section>
 
@@ -224,7 +225,7 @@
           <select id="st-feed" class="ui-input" [(ngModel)]="s.tearFeed">
             <option *ngFor="let n of [0, 1, 2, 3, 4, 5]" [ngValue]="n">{{ n }} {{ n === 1 ? 'line' : 'lines' }}</option>
           </select>
-          <span class="ui-hint">Start with 2. Use the lowest setting that lets you tear below the last line.</span>
+          <span class="ui-hint">Use 0 for consecutive bills. If the footer stays inside the printer, increase by one line at a time.</span>
         </div>
         <div class="ui-field" *ngIf="s.method !== 'browser'">
           <label class="ui-label" for="st-copies">Copies per bill</label>

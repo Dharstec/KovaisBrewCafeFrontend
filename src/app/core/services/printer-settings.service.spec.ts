@@ -32,6 +32,14 @@ describe('Printer preferences on a till', () => {
     expect(store.value).toEqual(usb);
   });
 
+  it('keeps zero extra lines for the next 58 mm bill after a restart', () => {
+    expect(store.save({ ...usb, matchBrowser: true, tearFeed: 0 })).toBeTrue();
+    store.ngOnDestroy();
+    store = new PrinterSettingsService();
+    expect(store.value.tearFeed).toBe(0);
+    expect(store.value.matchBrowser).toBeTrue();
+  });
+
   it('opts into graphics only for the 58 mm USB queue, including after reloading', () => {
     const graphics = { ...usb, matchBrowser: true };
     expect(store.value.matchBrowser).toBeFalse();

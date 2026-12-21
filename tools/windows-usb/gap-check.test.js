@@ -22,7 +22,7 @@ function fake({ list = () => [ready], send = () => 'ok\r\n' } = {}) {
   return { run, jobs };
 }
 
-test('submits two tiny separate 384-dot USB jobs with only two tear lines per label', async () => {
+test('submits two tiny separate 384-dot USB jobs with no feed between A and B', async () => {
   const { run, jobs } = fake({ list: () => [ready, { ...ready, name: 'POS-80' }] });
   assert.equal(await checkGap(run, question => {
     assert.match(question, /POS-58-Series \(USB001\).*PRINT/);
@@ -41,7 +41,7 @@ test('submits two tiny separate 384-dot USB jobs with only two tear lines per la
       const start = 10 + row * 48;
       assert.ok(bytes.subarray(start, start + 48).some(Boolean));
     }
-    assert.deepEqual([...bytes.subarray(10 + 21 * 48)], [0x1b, 0x64, 2]);
+    assert.deepEqual([...bytes.subarray(10 + 21 * 48)], i ? [0x1b, 0x64, 3] : []);
   }
 });
 

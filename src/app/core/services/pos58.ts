@@ -1,7 +1,7 @@
 import { defaultPrinterSettings, PrinterSettings } from './printer-settings.service';
 import { DEFAULT_COLUMNS } from './printer.service';
 
-export const WINDOWS_KIT = 'assets/Windows-USB.zip?v=1.0.4';
+export const WINDOWS_KIT = 'assets/Windows-USB.zip?v=1.0.5';
 
 export interface BridgePrinter { name: string; driver?: string; port?: string; status?: string; }
 
@@ -21,7 +21,7 @@ export function pos58Settings(current: PrinterSettings, matchBrowser: boolean): 
   const { bridgeUrl } = defaultPrinterSettings();
   return {
     ...current, method: 'bridge', paper: 58, columns: DEFAULT_COLUMNS[58],
-    copies: 1, tearFeed: 2, printLogo: false, matchBrowser, autoCut: false, openDrawer: false,
+    copies: 1, tearFeed: 0, printLogo: false, matchBrowser, autoCut: false, openDrawer: false,
     bridgeUrl, bridgeToken: current.bridgeUrl === bridgeUrl ? current.bridgeToken : '',
     target: { type: 'system', name: '' },
   };

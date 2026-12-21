@@ -29,7 +29,7 @@
   width: 48mm;
   max-width: 100%;
   margin: 0 auto;
-  padding: 0 0 0.5mm;
+  padding: 0;
   font-family: Arial, 'Segoe UI', sans-serif;
   font-size: 12px;
   font-weight: 700;
@@ -238,7 +238,7 @@
   font-weight: 800;
 }
 
-// Small tear guide keeps the final text clear without a long blank tail.
+// The 58 mm layout ends at its last text. Only the 80 mm layout has a tear guide.
 .rc-guide {
   width: 8mm;
   margin: 2mm auto 0;
@@ -248,6 +248,7 @@
 // ── 80 mm roll: 72 mm print width, larger type ──
 .rc--80 {
   width: 72mm;
+  padding-bottom: 0.5mm;
   font-size: 13px;
 
   .rc-logo { width: 10mm; height: 12.5mm; }

@@ -37,7 +37,7 @@ describe('Windows USB receipt setup', () => {
 
   it('shows the kit and only tests or saves after an explicit choice', async () => {
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('.usb-setup a[download]')?.getAttribute('href')).toBe('assets/Windows-USB.zip?v=1.0.4');
+    expect(root.querySelector('.usb-setup a[download]')?.getAttribute('href')).toBe('assets/Windows-USB.zip?v=1.0.5');
     expect(root.querySelector('.usb-setup code')?.textContent).toBe(window.location.origin);
     expect(page.targetName).toBe('Office printer');
     expect(print.bridgeHealth).not.toHaveBeenCalled();
@@ -51,7 +51,7 @@ describe('Windows USB receipt setup', () => {
     await page.testPrint();
     const settings = print.printTest.calls.mostRecent().args[0]!;
     expect(settings).toEqual(jasmine.objectContaining({
-      method: 'bridge', paper: 58, columns: 32, tearFeed: 2, copies: 1, autoCut: false,
+      method: 'bridge', paper: 58, columns: 32, tearFeed: 0, copies: 1, autoCut: false,
       openDrawer: false, printLogo: false, autoPrint: false, target: { type: 'system', name: pos.name },
     }));
     expect(save).not.toHaveBeenCalled();

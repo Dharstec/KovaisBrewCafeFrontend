@@ -79,7 +79,7 @@
           </ng-container>
         </div>
 
-        <div class="rc-foot">
+        <div class="rc-foot" *ngIf="r.discount || j.shop.thanks || j.shop.social">
           <div class="rc-saved" *ngIf="r.discount">You saved &#8377;{{ r.discount | number:'1.2-2' }} today</div>
           <div class="rc-thanks" *ngIf="j.shop.thanks">{{ j.shop.thanks }}</div>
           <div class="rc-info" *ngIf="j.shop.social">Follow us {{ j.shop.social }}</div>
@@ -104,8 +104,7 @@
       </ng-container>
     </ng-container>
 
-    <!-- normal printing ends here: keeps the footer clear of the tear edge -->
-    <div class="rc-guide" aria-hidden="true"></div>
+    <div *ngIf="j.paper === 80" class="rc-guide" aria-hidden="true"></div>
 
   </div>
 </div>

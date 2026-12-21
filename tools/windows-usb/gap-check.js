@@ -50,7 +50,7 @@ function requireIdle(p) {
   }
 }
 
-// One 384-dot GS v 0 strip, ink on both edges, then the till's two tear lines.
+// No feed between jobs. Advance only after B so both marks can clear the blade.
 // Each square in the label is three printer dots wide and three dots high.
 function labelBytes(letter) {
   const usb = [
@@ -74,7 +74,7 @@ function labelBytes(letter) {
   }
   return Buffer.concat([
     Buffer.from([0x1b, 0x40, 0x1d, 0x76, 0x30, 0, 48, 0, 21, 0]),
-    dots, Buffer.from([0x1b, 0x64, 2])
+    dots, letter === 'B' ? Buffer.from([0x1b, 0x64, 3]) : Buffer.alloc(0)
   ]);
 }
 
@@ -122,7 +122,7 @@ async function main() {
   if (process.platform !== 'win32' || !process.stdin.isTTY || !fs.existsSync(script)) {
     throw new Error('Extract the full kit on the Windows billing PC and open Check Gap.bat.');
   }
-  console.log('Keep the paper together until you see USB A and USB B. Do not press FEED.');
+  console.log('USB A and USB B should touch. Only B advances three lines to reveal the labels.');
   const sent = await checkGap(powershell, async question => {
     const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });
     try { return await prompt.question(question); }
