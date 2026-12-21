@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
+import { PrintHostComponent } from '../../shared/print-host/print-host.component';
+import { PrintHostService } from '../../shared/print-host/print-host.service';
 import { BillApi } from '../api/bill.api';
 import { Bill } from '../models/bill.model';
 import { DEFAULT_RECEIPT_SHOP } from './printer.service';
@@ -19,13 +21,18 @@ describe('Direct printer confirmations', () => {
   let request: jasmine.Spy;
   let markPrinted: jasmine.Spy;
 
+  async function confirmJob(_url: string, opts: RequestInit) {
+    const job = JSON.parse(opts.body as string);
+    return Response.json({ ok: true, bytes: atob(job.data).length, copies: job.copies });
+  }
+
   beforeEach(() => {
     request = spyOn(window, 'fetch');
     markPrinted = jasmine.createSpy('markPrinted').and.returnValue(of({ print_count: 1 }));
     TestBed.configureTestingModule({ providers: [
       { provide: BillApi, useValue: { markPrinted } },
       { provide: ShopProfileService, useValue: { receipt: async () => DEFAULT_RECEIPT_SHOP } },
-      { provide: PrinterSettingsService, useValue: { value: settings } },
+      { provide: PrinterSettingsService, useValue: { value: { ...settings } } },
     ] });
     printer = TestBed.inject(ReceiptPrintService);
   });
@@ -47,10 +54,7 @@ describe('Direct printer confirmations', () => {
     }
     expect(markPrinted).not.toHaveBeenCalled();
     expect(sale.print_count).toBe(0);
-    request.and.callFake(async (_url: string, opts: RequestInit) => {
-      const job = JSON.parse(opts.body as string);
-      return Response.json({ ok: true, bytes: atob(job.data).length, copies: job.copies });
-    });
+    request.and.callFake(confirmJob);
     expect(await printer.printBill(sale)).toEqual({ printed: true, duplicate: false });
     expect(markPrinted).toHaveBeenCalledOnceWith(21496);
     expect(sale.print_count).toBe(1);
@@ -63,5 +67,101 @@ describe('Direct printer confirmations', () => {
     expect(markPrinted).not.toHaveBeenCalled();
     expect(request).toHaveBeenCalledTimes(1);
     expect(browser).not.toHaveBeenCalled();
+  });
+
+  describe('58 mm receipt graphics', () => {
+    let usb: PrinterSettings;
+    let browser: jasmine.Spy;
+
+    beforeEach(() => {
+      browser = spyOn(window, 'print').and.callFake(() => window.dispatchEvent(new Event('afterprint')));
+      request.and.callFake(confirmJob);
+      usb = TestBed.inject(PrinterSettingsService).value;
+      Object.assign(usb, { matchBrowser: true, copies: 2, openDrawer: true, tearFeed: 1 });
+      TestBed.createComponent(PrintHostComponent).detectChanges();
+    });
+
+    function lastJob() {
+      const job = JSON.parse(request.calls.mostRecent().args[1].body);
+      return { copies: job.copies, bytes: atob(job.data) };
+    }
+
+    it('previews a full sample at print resolution without using paper or recording a sale', async () => {
+      const { dots, pageMm } = await printer.previewReceipt({ ...usb, method: 'browser' });
+      expect(dots.width).toBe(384);
+      expect(dots.height).toBeGreaterThan(400);
+      expect(Math.abs(pageMm - dots.height / 8)).toBeLessThan(3);
+      expect(document.getElementById('printArea')).toBeNull();
+      expect(request).not.toHaveBeenCalled();
+      expect(browser).not.toHaveBeenCalled();
+      expect(markPrinted).not.toHaveBeenCalled();
+    });
+
+    it('sends one short test as 384-dot strips with just the chosen feed and no drawer kick', async () => {
+      await printer.printTest(usb);
+      const { copies, bytes } = lastJob();
+      expect(copies).toBe(1);
+      expect(bytes.slice(0, 2)).toBe('\x1b@');
+      let offset = 2, rows = 0;
+      while (bytes.startsWith('\x1dv0', offset)) {
+        const count = bytes.charCodeAt(offset + 6);
+        expect(bytes.slice(offset + 3, offset + 6)).toBe('\x00\x30\x00');
+        expect(bytes.charCodeAt(offset + 7)).toBe(0);
+        rows += count;
+        offset += 8 + 48 * count;
+      }
+      expect(rows).toBeGreaterThan(100);
+      expect(rows).toBeLessThan(400);
+      expect(bytes.slice(offset)).toBe('\x1bd\x01');
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(browser).not.toHaveBeenCalled();
+      expect(markPrinted).not.toHaveBeenCalled();
+    });
+
+    it('keeps printer text for other widths, network queues and USB without graphics selected', async () => {
+      await printer.printTest({ ...usb, paper: 80 });
+      await printer.printTest({ ...usb, target: { type: 'network', host: '192.168.1.12', port: 9100 } });
+      await printer.printTest({ ...usb, matchBrowser: false });
+      expect(request).toHaveBeenCalledTimes(3);
+      for (const call of request.calls.all()) {
+        expect(atob(JSON.parse(call.args[1].body).data)).toContain('Tear below this line');
+      }
+      await printer.printTest({ ...usb, method: 'browser' });
+      expect(browser).toHaveBeenCalledTimes(1);
+      expect(request).toHaveBeenCalledTimes(3);
+    });
+
+    it('records confirmed graphics jobs only and reprints a cash bill once with no drawer kick', async () => {
+      const sale = bill();
+      sale.payment_mode = 'CASH';
+      request.and.resolveTo(Response.json({ ok: true, bytes: 1, copies: 2 }));
+      await expectAsync(printer.printBill(sale)).toBeRejectedWithError(/queue/);
+      expect(markPrinted).not.toHaveBeenCalled();
+      expect(sale.print_count).toBe(0);
+      request.and.callFake(confirmJob);
+      expect(await printer.printBill(sale)).toEqual({ printed: true, duplicate: false });
+      expect(lastJob().copies).toBe(2);
+      expect(lastJob().bytes.startsWith('\x1b@\x1bp')).toBeTrue();
+      expect(await printer.printBill(sale)).toEqual({ printed: true, duplicate: true });
+      expect(lastJob().copies).toBe(1);
+      expect(lastJob().bytes.startsWith('\x1b@\x1dv0')).toBeTrue();
+      expect(markPrinted).toHaveBeenCalledTimes(2);
+      expect(request).toHaveBeenCalledTimes(3);
+      expect(browser).not.toHaveBeenCalled();
+    });
+
+    it('keeps the active receipt intact while a competing preview is refused', async () => {
+      const host = TestBed.inject(PrintHostService);
+      const job = { kind: 'test', label: 'USB TEST', paper: 58, shop: DEFAULT_RECEIPT_SHOP } as const;
+      await host.withJob(job, async () => {
+        const current = document.getElementById('printArea');
+        expect(current?.textContent).toContain('USB TEST');
+        await expectAsync(printer.previewReceipt(usb)).toBeRejectedWithError(/already/);
+        expect(document.getElementById('printArea')).toBe(current);
+      });
+      expect(document.getElementById('printArea')).toBeNull();
+      expect(request).not.toHaveBeenCalled();
+      expect(browser).not.toHaveBeenCalled();
+    });
   });
 });

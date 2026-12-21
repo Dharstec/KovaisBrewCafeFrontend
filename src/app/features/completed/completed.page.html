@@ -7,7 +7,7 @@
       <p class="cmp-header__sub" *ngIf="isManager">Completed, void and cancelled bills — reprint, history, corrections</p>
       <p class="cmp-header__sub" *ngIf="!isManager">Today's completed bills</p>
       <a *ngIf="receiptPrint.offerUsbSetup" class="usb-link" routerLink="/settings" [queryParams]="{ tab: 'printer' }">
-        Set up 58 mm USB printing to avoid fixed-length pages
+        Reduce blank paper on 58 mm receipts
       </a>
     </div>
 

@@ -32,6 +32,19 @@ describe('Printer preferences on a till', () => {
     expect(store.value).toEqual(usb);
   });
 
+  it('opts into graphics only for the 58 mm USB queue, including after reloading', () => {
+    const graphics = { ...usb, matchBrowser: true };
+    expect(store.value.matchBrowser).toBeFalse();
+    store.save(graphics);
+    store.ngOnDestroy();
+    store = new PrinterSettingsService();
+    expect(store.value.matchBrowser).toBeTrue();
+    for (const change of [{ method: 'browser' }, { paper: 80 }, { target: { type: 'network', host: 'pos', port: 9100 } }] as const) {
+      store.save({ ...graphics, ...change });
+      expect(store.value.matchBrowser).toBeFalse();
+    }
+  });
+
   it('reports failure and keeps the active queue when a write is blocked', () => {
     store.save(usb);
     const draft = { ...usb, tearFeed: 4 };

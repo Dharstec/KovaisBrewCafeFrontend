@@ -40,6 +40,11 @@ export const DEFAULT_RECEIPT_SHOP: ReceiptShop = {
 
 export type PaperWidth = 58 | 80;
 
+/** CSS uses 96 px per inch. Leave half a millimetre for pagination rounding. */
+export function receiptHeightMm(heightPx: number): number {
+  return Math.ceil(heightPx * 25.4 / 96 * 10) / 10 + 0.5;
+}
+
 /** Characters per line in the printer's normal font (Font A, 12 dots wide). */
 export const DEFAULT_COLUMNS: Record<PaperWidth, number> = { 58: 32, 80: 48 };
 
@@ -232,8 +237,7 @@ export class PrinterService {
         throw new Error('Receipt has no printable content.');
       }
 
-      // CSS pixels are 1/96 inch. Round up and allow 0.5 mm for pagination rounding.
-      const heightMm = Math.ceil(heightPx * 25.4 / 96 * 10) / 10 + 0.5;
+      const heightMm = receiptHeightMm(heightPx);
       const pageSize = useRollLength ? 'auto' : `${paperMm}mm ${heightMm.toFixed(1)}mm`;
       style.textContent = `
         @page { size: ${pageSize}; margin: 0; }
@@ -344,13 +348,21 @@ export class PrinterService {
     if (shop.fssai)   w.center('FSSAI Lic. No: ' + shop.fssai);
   }
 
-  private finish(w: ReturnType<PrinterService['writer']>, opts: EscPosOptions) {
-    if (opts.autoCut) {
-      w.push(...this.cmd.cutFeedPartial);   // feeds past the cutter first, so nothing is cut through
-    } else {
-      const lines = Math.min(5, Math.max(0, Math.round(opts.tearFeed ?? 2)));
-      if (lines) w.push(...this.cmd.feedLines(lines));
-    }
+  private endCommands(opts: EscPosOptions): number[] {
+    if (opts.autoCut) return this.cmd.cutFeedPartial;
+    const lines = Math.min(5, Math.max(0, Math.round(opts.tearFeed ?? 2)));
+    return lines ? this.cmd.feedLines(lines) : [];
+  }
+
+  /** RAW bitmap already contains the entire receipt. Only the selected tear feed follows. */
+  wrapRaster(bitmap: Uint8Array, opts: EscPosOptions): Uint8Array {
+    const start = opts.openDrawer ? [...this.cmd.init, ...this.cmd.drawerKick] : this.cmd.init;
+    const end = this.endCommands(opts);
+    const job = new Uint8Array(start.length + bitmap.length + end.length);
+    job.set(start);
+    job.set(bitmap, start.length);
+    job.set(end, start.length + bitmap.length);
+    return job;
   }
 
   // ─── Build receipt bytes ─────────────────────────────────
@@ -458,7 +470,7 @@ export class PrinterService {
     if (opts.shop.social) center('Follow us ' + opts.shop.social);
     if (r.voided) center('*** VOID ***');
 
-    this.finish(w, opts);
+    w.push(...this.endCommands(opts));
     return new Uint8Array(w.bytes);
   }
 
@@ -493,7 +505,7 @@ export class PrinterService {
     push(...this.cmd.alignCenter);
     for (const f of doc.footer || []) center(f);
 
-    this.finish(w, opts);
+    w.push(...this.endCommands(opts));
     return new Uint8Array(w.bytes);
   }
 
@@ -515,7 +527,7 @@ export class PrinterService {
     push(...this.cmd.textBody);
     push(...this.cmd.alignCenter);
     center(opts.autoCut ? 'End of test' : 'Tear below this line');
-    this.finish(w, opts);
+    w.push(...this.endCommands(opts));
     return new Uint8Array(w.bytes);
   }
 

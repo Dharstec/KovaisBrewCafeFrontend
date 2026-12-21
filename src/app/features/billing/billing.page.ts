@@ -173,7 +173,7 @@ export class BillingPage implements OnInit, OnDestroy {
 
   get printerLabel(): string {
     const s = this.printerSettings.value;
-    if (this.receiptPrint.offerUsbSetup) return 'Browser · Set up USB';
+    if (this.receiptPrint.offerUsbSetup) return 'Browser · Paper settings';
     if (s.method === 'bridge' && s.target.type === 'system') return `${s.target.name || 'Print Bridge'} · ${s.paper} mm`;
     return s.method === 'none' ? PRINT_METHOD_LABEL['none'] : `${PRINT_METHOD_LABEL[s.method]} · ${s.paper} mm`;
   }

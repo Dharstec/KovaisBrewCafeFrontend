@@ -23,6 +23,7 @@ export interface PrinterSettings {
   method: PrintMethod;
   paper: PaperWidth;
   useRollLength: boolean;   // use the driver's roll form, with content at the leading edge
+  matchBrowser: boolean;    // send the rendered 58 mm receipt as black dots over USB
   printLogo: boolean;       // opt in for direct printers that support raster graphics
   tearFeed: number;         // extra ESC/POS lines after the last printed line
   columns: number;          // characters per line for ESC/POS (32 / 42 / 48)
@@ -47,6 +48,7 @@ export function defaultPrinterSettings(): PrinterSettings {
     method: isAndroid() ? 'rawbt' : 'browser',
     paper: 58,
     useRollLength: typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent),
+    matchBrowser: false,
     printLogo: false,
     tearFeed: 2,
     columns: DEFAULT_COLUMNS[58],
@@ -135,6 +137,7 @@ export class PrinterSettingsService implements OnDestroy {
       method,
       paper,
       useRollLength: typeof s.useRollLength === 'boolean' ? s.useRollLength : d.useRollLength,
+      matchBrowser: s.matchBrowser === true && method === 'bridge' && target.type === 'system' && paper === 58,
       printLogo: s.printLogo === true,
       tearFeed: Number.isInteger(s.tearFeed) && s.tearFeed >= 0 && s.tearFeed <= 5 ? s.tearFeed : d.tearFeed,
       columns: columns >= 24 && columns <= 64 ? columns : DEFAULT_COLUMNS[paper],

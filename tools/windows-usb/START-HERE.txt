@@ -1,10 +1,30 @@
-Kovai's Brew Cafe | Windows USB printing | AT POS HOP-H58
+Kovai's Brew Cafe | Windows printing | AT POS HOP-H58
+
+Large gaps between receipts in Chrome or Edge
+
+First try these steps with your existing printer. A fixed 58 x 210 mm
+sheet can leave blank paper between one footer and the next logo.
+
+1. Double-click Paper Settings.bat on the billing PC. This only opens
+   POS-58-Series properties. It works without Node.js or Print Bridge.
+   For another name, open Printers and scanners in Windows, select
+   your printer and open Printer properties.
+2. Under Device Settings, look for Installable Options. If available,
+   set "Blank space at page's end" to "Do not print" or "No blank".
+   For "Feed distance after print", use the shortest distance that
+   clears the last line at the tear edge. Select Apply, then OK.
+3. In the billing app, open Settings > Printer and choose Browser print
+   dialog, 58 mm and Continuous roll. Save. In Chrome or Edge, choose
+   POS-58-Series, one copy, margins None, scale 100% and headers and
+   footers off. Check the gap on your next receipt.
+
+If these options are missing or the gap remains, use direct USB below.
+
+Direct USB with Print Bridge
 
 Start with Check Printer.bat on the billing PC. It checks the USB
 queue, Windows Print Spooler, Node.js and Print Bridge without printing.
 If a job is waiting, check the queue before you try again.
-
-On the Windows billing computer
 
 1. Connect the printer by USB. Check that POS-58-Series is installed
    in Windows. Install Node.js LTS from https://nodejs.org/ if needed.
@@ -18,24 +38,27 @@ On the Windows billing computer
    If prompted, allow local network access for your billing site.
    Confirm POS-58-Series on the correct USB port. If needed, use Find
    printers or type the exact Windows printer name.
-5. Select Test print once. Check the numbers, date, payment and last
-   line. Select Save. Settings apply to this browser on this PC.
+5. Select Test print once. In printer text mode, look for the number
+   ruler and "Tear below this line". If the last line clears the tear
+   edge, select Save. Settings apply to this browser on this PC.
 
 Paper and print quality
 
-Direct USB sends printer text and uses Rs. for rupees. It skips the
-fixed 58 x 210 mm browser sheet. Start with 58 mm, 32 characters per
-line, one copy and 2 extra lines before tearing. Keep auto-cut off.
+Direct USB skips the fixed browser sheet. Printer text uses Rs. for
+rupees. Start with 58 mm, 32 characters per line, one copy and 2 extra
+lines before tearing. Keep auto-cut off.
 If the last line is hidden, increase the extra lines by one. If too
 much paper feeds out, reduce by one. Keep enough room to tear cleanly.
-The optional logo needs GS v 0 graphics support. Test before saving.
+The optional logo and Match browser receipt need GS v 0 graphics
+support. If graphics are incomplete or garbled, choose printer text
+and turn off the logo. Test before saving.
 
 If the print is faint or blank, switch off the printer, hold FEED as
 you turn it on and release FEED for one built-in test. If that is
 faint too, try a fresh thermal roll and check the paper orientation.
 See https://www.atpos.in/troubleshooting-and-faq/ for AT POS support.
 
-Troubleshooting
+Troubleshooting direct USB
 
 * A browser print dialog means browser printing is still selected.
   Repeat steps 4 and 5 in the browser you use for billing.

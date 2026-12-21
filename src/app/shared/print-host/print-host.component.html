@@ -11,11 +11,22 @@
               [attr.stroke-width]="path.stroke" stroke="#000" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <div class="rc-name">{{ j.shop.name }}</div>
-      <div class="rc-info" *ngIf="j.shop.address">{{ j.shop.address }}</div>
-      <div class="rc-info" *ngIf="j.shop.phone">Ph {{ j.shop.phone }}</div>
-      <div class="rc-info" *ngIf="j.shop.gstin">GSTIN {{ j.shop.gstin }}</div>
-      <div class="rc-info" *ngIf="j.shop.fssai">FSSAI Lic. No. {{ j.shop.fssai }}</div>
+      <ng-container *ngIf="j.kind !== 'test'">
+        <div class="rc-info" *ngIf="j.shop.address">{{ j.shop.address }}</div>
+        <div class="rc-info" *ngIf="j.shop.phone">Ph {{ j.shop.phone }}</div>
+        <div class="rc-info" *ngIf="j.shop.gstin">GSTIN {{ j.shop.gstin }}</div>
+        <div class="rc-info" *ngIf="j.shop.fssai">FSSAI Lic. No. {{ j.shop.fssai }}</div>
+      </ng-container>
     </div>
+
+    <ng-container *ngIf="j.kind === 'test'">
+      <div class="rc-meta">
+        <b>{{ j.label }}</b><b class="rc-r">{{ j.paper }} mm</b>
+        <span>Payment</span><b class="rc-r">UPI</b>
+      </div>
+      <div class="rc-total"><span>Sample total</span><b>&#8377;180.00</b></div>
+      <div class="rc-foot rc-thanks">Tear below this line</div>
+    </ng-container>
 
     <!-- ── Receipt ── -->
     <ng-container *ngIf="j.kind === 'receipt'">

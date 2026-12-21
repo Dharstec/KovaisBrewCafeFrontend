@@ -2,7 +2,8 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { BillApi } from '../api/bill.api';
 import { Bill } from '../models/bill.model';
-import { PrintHostService } from '../../shared/print-host/print-host.service';
+import { rasterCommands, renderReceiptRaster } from './receipt-raster';
+import { PrintHostService, PrintJob } from '../../shared/print-host/print-host.service';
 import { PrinterService, PrintDoc, ReceiptShop, ReceiptSource, ReceiptView } from './printer.service';
 import { PrinterSettings, PrinterSettingsService } from './printer-settings.service';
 import { ShopProfileService } from './shop-profile.service';
@@ -89,31 +90,41 @@ export class ReceiptPrintService {
     const s = this.settings.value;
     if (s.method === 'none') throw new Error('This device is set not to print. Change it under Settings → Printer.');
     const shop = await this.shops.receipt();
-    if (s.method === 'browser') {
-      await this.viaBrowser({ kind: 'doc', doc, shop, paper: s.paper }, s);
+    if (s.method === 'browser' || this.graphics(s)) {
+      await this.sendLayout({ kind: 'doc', doc, shop, paper: s.paper }, s);
       return;
     }
     await this.sendBytes(this.printer.buildDocBytes(doc, this.escPos(s, shop, false)), s, 1);
   }
 
-  /** A test page with the given (possibly unsaved) settings. */
+  private graphics(s: PrinterSettings): boolean {
+    return s.method === 'bridge' && s.target.type === 'system' && s.paper === 58 && s.matchBrowser;
+  }
+
+  /** Short paper check. A full sample is available on screen without printing. */
   async printTest(s: PrinterSettings): Promise<void> {
     if (s.method === 'none') throw new Error('Choose how this device prints first.');
     const shop = await this.shops.receipt();
-    if (s.method === 'browser') {
-      const view = this.printer.toReceiptView({
-        id: 'TEST', tokenNo: 7, orderType: 'TAKEAWAY', createdAt: new Date(), cashier: 'Test',
-        paymentMode: 'CASH', cashTendered: 200,
-        items: [
-          { name: 'Filter Coffee', qty: 2, price: 30 },
-          { name: 'Grilled Paneer Sandwich', qty: 1, price: 120 },
-        ],
-        grandTotal: 180,
-      });
-      await this.viaBrowser({ kind: 'receipt', view, shop, paper: s.paper }, s);
+    if (s.method === 'browser' || this.graphics(s)) {
+      const label = s.method === 'browser' ? 'BROWSER TEST' : 'USB TEST';
+      await this.sendLayout({ kind: 'test', label, shop, paper: s.paper }, s);
       return;
     }
     await this.sendBytes(this.printer.buildTestBytes(this.escPos(s, shop, false)), s, 1);
+  }
+
+  async previewReceipt(s: PrinterSettings) {
+    const shop = await this.shops.receipt();
+    const view = this.printer.toReceiptView({
+      id: 'TEST', tokenNo: 7, orderType: 'TAKEAWAY', createdAt: new Date(), cashier: 'Test',
+      paymentMode: 'CASH', cashTendered: 200,
+      items: [
+        { name: 'Filter Coffee', qty: 2, price: 30 },
+        { name: 'Grilled Paneer Sandwich', qty: 1, price: 120 },
+      ],
+      grandTotal: 180,
+    });
+    return this.host.withJob({ kind: 'receipt', view, shop, paper: s.paper }, renderReceiptRaster);
   }
 
   /* ── Print Bridge ─────────────────────────────────────────── */
@@ -140,12 +151,12 @@ export class ReceiptPrintService {
   /* ── internals ────────────────────────────────────────────── */
 
   private async sendReceipt(view: ReceiptView, shop: ReceiptShop, s: PrinterSettings): Promise<void> {
-    if (s.method === 'browser') {
-      await this.viaBrowser({ kind: 'receipt', view, shop, paper: s.paper }, s);
-      return;
-    }
     // The drawer opens for the first print of a bill paid (partly) in cash.
     const drawer = s.openDrawer && view.hasCash && !view.duplicate && !view.voided;
+    if (s.method === 'browser' || this.graphics(s)) {
+      await this.sendLayout({ kind: 'receipt', view, shop, paper: s.paper }, s, drawer, view.duplicate ? 1 : s.copies);
+      return;
+    }
     const bytes = this.printer.buildReceiptBytes(view, this.escPos(s, shop, drawer));
     await this.sendBytes(bytes, s, view.duplicate ? 1 : s.copies);
   }
@@ -154,13 +165,14 @@ export class ReceiptPrintService {
     return { shop, columns: s.columns, autoCut: s.autoCut, tearFeed: s.tearFeed, printLogo: s.method === 'bridge' && s.printLogo, openDrawer };
   }
 
-  private async viaBrowser(job: Parameters<PrintHostService['render']>[0], s: PrinterSettings): Promise<void> {
-    this.host.render(job);
-    try {
-      await this.printer.printPage(s.paper, s.useRollLength);
-    } finally {
-      this.host.render(null);
+  private async sendLayout(job: PrintJob, s: PrinterSettings, drawer = false, copies = 1): Promise<void> {
+    if (s.method === 'browser') {
+      await this.host.withJob(job, () => this.printer.printPage(s.paper, s.useRollLength));
+      return;
     }
+    const { dots } = await this.host.withJob(job, renderReceiptRaster);
+    const bytes = this.printer.wrapRaster(rasterCommands(dots), this.escPos(s, job.shop, drawer));
+    await this.sendBytes(bytes, s, copies);
   }
 
   private async sendBytes(bytes: Uint8Array, s: PrinterSettings, copies: number): Promise<void> {

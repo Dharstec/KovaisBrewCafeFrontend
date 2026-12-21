@@ -11,6 +11,7 @@ OUTPUT = FRONTEND / "src/assets/Windows-USB.zip"
 # Include only runtime files. Never bundle a developer's printer configuration.
 FILES = {
     "START-HERE.txt": HERE,
+    "Paper Settings.bat": HERE,
     "Start Printer.bat": HERE,
     "Check Printer.bat": HERE,
     "setup.js": HERE,

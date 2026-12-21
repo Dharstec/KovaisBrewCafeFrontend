@@ -10,6 +10,7 @@ import { ToastService } from '../../core/services/toast.service';
 import {
   BridgeTarget, PrintMethod, PrinterSettings, PrinterSettingsService, defaultPrinterSettings
 } from '../../core/services/printer-settings.service';
+import { DOTS_PER_MM } from '../../core/services/receipt-raster';
 import { BridgePrinter, ReceiptPrintService } from '../../core/services/receipt-print.service';
 import { ShopProfileService, toReceiptShop } from '../../core/services/shop-profile.service';
 import { DEFAULT_COLUMNS, PaperWidth, ReceiptShop } from '../../core/services/printer.service';
@@ -53,7 +54,7 @@ export class SettingsPage implements OnInit {
 
   /* ══════════════ printer (this device) ══════════════ */
   readonly methods: { key: PrintMethod; title: string; text: string }[] = [
-    { key: 'bridge',  title: 'Print Bridge (Windows / Mac)', text: 'Use printer fonts and adjustable tear space over USB or LAN. Optional café logo on compatible printers.' },
+    { key: 'bridge',  title: 'Print Bridge (Windows / Mac)', text: 'Adjust tear space over USB or LAN. Keep the full café design on compatible 58 mm USB printers.' },
     { key: 'rawbt',   title: 'RawBT (Android tablet / phone)',  text: 'Free RawBT app sends the receipt to a Bluetooth, USB or Wi-Fi printer.' },
     { key: 'browser', title: 'Browser print dialog',            text: 'Print the café logo and rupee symbol using the installed driver.' },
     { key: 'none',    title: 'Do not print on this device',     text: 'For the owner’s phone or a back-office laptop.' },
@@ -75,6 +76,9 @@ export class SettingsPage implements OnInit {
   bridgePrinterList: BridgePrinter[] = [];
   loadingPrinters = false;
   testing = false;
+  previewing = false;
+  sample?: { url: string; paper: PaperWidth; pageMm: number; imageMm: number };
+  readonly isWindows = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
   listError = '';
   printError = '';
   printResult = '';
@@ -178,6 +182,7 @@ export class SettingsPage implements OnInit {
 
   resetConnection() {
     this.connectionId++;
+    this.sample = undefined;
     this.bridgeState = 'unknown';
     this.bridgeInfo = this.listError = this.printError = this.printResult = '';
     this.listed = this.loadingPrinters = false;
@@ -190,7 +195,7 @@ export class SettingsPage implements OnInit {
     const { bridgeUrl } = defaultPrinterSettings();
     this.s = {
       ...this.s, method: 'bridge', paper: 58, columns: DEFAULT_COLUMNS[58],
-      copies: 1, tearFeed: 2, printLogo: false, autoCut: false, openDrawer: false,
+      copies: 1, tearFeed: 2, printLogo: false, matchBrowser: false, autoCut: false, openDrawer: false,
       bridgeUrl, bridgeToken: this.s.bridgeUrl === bridgeUrl ? this.s.bridgeToken : '',
     };
     this.targetType = 'system';
@@ -208,6 +213,7 @@ export class SettingsPage implements OnInit {
 
   onPaperChange(width: number) {
     const paper: PaperWidth = width === 80 ? 80 : 58;
+    this.sample = undefined;
     this.s.paper = paper;
     this.s.columns = DEFAULT_COLUMNS[paper];
   }
@@ -240,8 +246,37 @@ export class SettingsPage implements OnInit {
     this.readTarget(this.s.target);
   }
 
+  async togglePreview() {
+    if (this.previewing || this.testing) return;
+    if (this.sample) {
+      this.sample = undefined;
+      return;
+    }
+    const draft = this.composed();
+    this.previewing = true;
+    this.printError = this.printResult = '';
+    try {
+      const { dots, pageMm } = await this.receiptPrint.previewReceipt(draft);
+      if (draft.paper !== this.s.paper || draft.method !== this.s.method) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = dots.width;
+      canvas.height = dots.height;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Cannot display the preview on this device.');
+      context.putImageData(dots, 0, 0);
+      this.sample = {
+        url: canvas.toDataURL(), paper: draft.paper, pageMm: Math.ceil(pageMm),
+        imageMm: Math.ceil(dots.height / DOTS_PER_MM),
+      };
+    } catch (e) {
+      this.printError = apiErrorMessage(e, 'Could not preview this receipt.');
+    } finally {
+      this.previewing = false;
+    }
+  }
+
   async testPrint() {
-    if (this.testing || this.discovering || this.missingPrinter || this.printerIssue) return;
+    if (this.previewing || this.testing || this.discovering || this.missingPrinter || this.printerIssue) return;
     this.testing = true;
     this.printError = this.printResult = '';
     const job = this.composed();
@@ -250,6 +285,8 @@ export class SettingsPage implements OnInit {
       if (job.method === 'bridge') {
         const printer = job.target.type === 'system' ? job.target.name : job.target.host;
         this.printResult = `Test sent to ${printer}. Check the paper before saving. If nothing printed, check the queue before retrying.`;
+      } else if (job.method === 'browser') {
+        this.printResult = 'Browser dialog closed. If there is a gap, check the paper settings before printing again.';
       } else if (job.method === 'rawbt') {
         this.printResult = 'Test sent to RawBT. Check the receipt before saving.';
       }

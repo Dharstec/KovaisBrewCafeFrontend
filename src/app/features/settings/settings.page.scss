@@ -1,5 +1,41 @@
 /* Settings. Layout, cards, inputs and tabs come from the shared ui-* classes in styles.css. */
 
+.paper-check {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  font-size: 13px;
+  color: var(--text-secondary);
+  > div { flex: 1 1 430px; min-width: 0; }
+  h2, h3 { color: var(--text-primary); }
+  .paper-length { margin-top: 14px; max-width: 410px; }
+  .test-hint { margin-top: 14px; }
+  h3 { font-size: 14px; margin-top: 14px; }
+  ol { padding-left: 20px; margin: 8px 0; }
+  li + li { margin-top: 4px; }
+  .btn { margin-top: 12px; white-space: normal; height: auto; min-height: 38px; }
+  figure {
+    flex: 0 1 320px;
+    min-width: 0;
+    margin: 0 auto;
+    padding: 14px 8px;
+    text-align: center;
+    border-radius: 12px;
+    background: #f1f5f9;
+  }
+  img {
+    width: 218px;
+    max-width: 100%;
+    padding: 4px 16px;
+    box-shadow: var(--shadow-sm);
+    background: white;
+    &.wide { width: 300px; }
+  }
+  figcaption { margin-top: 8px; font-size: 12px; font-weight: 700; }
+  figcaption span { display: block; font-weight: 500; }
+}
+
 .usb-setup {
   display: flex;
   align-items: center;

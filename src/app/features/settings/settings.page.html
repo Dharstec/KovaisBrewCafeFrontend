@@ -15,16 +15,62 @@
 
   <!-- ══════════════════ PRINTER ══════════════════ -->
   <ng-container *ngIf="tab === 'printer'">
+    <div class="printer-summary" role="status">
+      <span>Active for billing <strong>{{ savedMethod }}</strong></span>
+      <span *ngIf="dirty">Save to use your changes for billing.</span>
+      <span *ngIf="s.method === 'bridge' && bridgeState === 'down'" class="issue">{{ bridgeInfo }}</span>
+      <span *ngIf="s.method === 'bridge' && targetType === 'system' && (listError || printerIssue)" class="issue">{{ listError || printerIssue }}</span>
+    </div>
+
+    <section class="ui-card paper-check" *ngIf="s.method === 'browser' || (usb58 && s.matchBrowser)">
+      <div>
+        <h2>{{ s.method === 'browser' ? 'Browser receipt' : 'Direct USB receipt' }} · {{ s.paper }} mm</h2>
+        <p *ngIf="s.method === 'browser'">Set margins to <b>None</b>, scale to <b>100%</b> and copies to <b>1</b>. Turn off headers and footers.</p>
+        <div class="ui-field paper-length" *ngIf="s.method === 'browser'">
+          <label for="st-length" class="ui-label">Paper length</label>
+          <select id="st-length" class="ui-input" [(ngModel)]="s.useRollLength">
+            <option [ngValue]="true">Continuous roll · start at top</option>
+            <option [ngValue]="false">Exact receipt length · custom page or PDF</option>
+          </select>
+          <span class="ui-hint" *ngIf="s.useRollLength">The driver controls how much paper feeds after each bill.</span>
+          <span class="ui-hint" *ngIf="!s.useRollLength">For custom page sizes. A fixed sheet can centre the bill and leave space above the logo.</span>
+        </div>
+        <ng-container *ngIf="isWindows && s.method === 'browser' && s.paper === 58">
+          <h3>Blank paper between bills</h3>
+          <p>A fixed 58 × 210 mm page can leave a gap above the next logo.</p>
+          <ol>
+            <li>Open <b>POS-58-Series → Printer properties → Device Settings</b> in Windows.</li>
+            <li>If available, set <b>Blank space at page’s end</b> to <b>Do not print</b> or <b>No blank</b>.</li>
+            <li>Use the shortest <b>Feed distance after print</b> that clears the footer. Apply the changes.</li>
+          </ol>
+          <p>Choose <b>Continuous roll</b> above and save. If gaps remain, try direct USB below.</p>
+        </ng-container>
+        <p class="test-hint">Preview the full sample here. The short test reads <b>{{ usb58 ? 'USB TEST' : 'BROWSER TEST' }}</b>.</p>
+        <button type="button" class="btn btn-outline" [disabled]="previewing || testing"
+                (click)="togglePreview()" [attr.aria-expanded]="!!sample">
+          {{ previewing ? 'Preparing…' : sample ? 'Hide preview' : 'Preview without printing' }}
+        </button>
+      </div>
+      <figure *ngIf="sample as receipt">
+        <img [src]="receipt.url" [class.wide]="receipt.paper === 80" alt="Sample bill with café logo, two products and a total of 180 rupees">
+        <figcaption *ngIf="s.method === 'browser'">
+          About {{ receipt.pageMm }} mm of content
+          <span *ngIf="receipt.paper === 58 && receipt.pageMm < 210">A 210 mm page leaves about {{ 210 - receipt.pageMm }} mm unused.</span>
+        </figcaption>
+        <figcaption *ngIf="usb58">About {{ receipt.imageMm }} mm plus tear space</figcaption>
+      </figure>
+    </section>
+
     <section class="ui-card usb-setup" *ngIf="!isAndroid && (s.method === 'browser' || s.method === 'bridge')">
       <div>
-        <h2>AT POS · 58 mm USB printer on Windows</h2>
-        <p>A fixed 58 × 210 mm sheet can leave blank paper. Direct USB uses the printer’s own fonts and feeds only the receipt and tear space.</p>
+        <h2>AT POS · Direct USB on Windows</h2>
+        <p>Bypass the fixed sheet and adjust the tear space. Your current setup stays active until you save.</p>
         <ol>
           <li>Install <a href="https://nodejs.org/" target="_blank" rel="noopener">Node.js LTS</a> on the billing PC.
-            <a href="assets/Windows-USB.zip?v=1.0.1" download>Download the Windows USB kit</a> and extract it. <b>Check Printer.bat</b> checks the connection without printing.</li>
+            <a href="assets/Windows-USB.zip?v=1.0.2" download>Download the Windows USB kit</a> and extract it. <b>Paper Settings.bat</b> opens printer properties. <b>Check Printer.bat</b> checks the connection.</li>
           <li>Run <b>Start Printer.bat</b>. When asked, paste <code>{{ siteOrigin }}</code> and leave the window open.</li>
           <li>Choose <b>Set up POS-58 USB</b> and allow local network access if asked.
-            Confirm the printer, then use <b>Test print</b> and <b>Save</b>.</li>
+            Confirm the printer and choose a <b>USB receipt style</b> below. Use <b>Test print</b> once, then <b>Save</b>.</li>
         </ol>
       </div>
       <div class="usb-actions">
@@ -42,12 +88,6 @@
         </span>
       </div>
     </section>
-    <div class="printer-summary" role="status">
-      <span>Active for billing <strong>{{ savedMethod }}</strong></span>
-      <span *ngIf="dirty">Save to use your changes for billing.</span>
-      <span *ngIf="s.method === 'bridge' && bridgeState === 'down'" class="issue">{{ bridgeInfo }}</span>
-      <span *ngIf="s.method === 'bridge' && targetType === 'system' && (listError || printerIssue)" class="issue">{{ listError || printerIssue }}</span>
-    </div>
 
     <div class="ui-card">
       <h2>How this device prints</h2>
@@ -123,7 +163,15 @@
             <button class="btn btn-outline" (click)="listPrinters()" [disabled]="discovering">{{ loadingPrinters ? 'Looking…' : 'Find printers' }}</button>
           </div>
         </div>
-        <p class="ui-hint" *ngIf="usb58">Look for POS-58-Series on a USB port. A direct print skips the browser dialog and uses Rs. for rupees.</p>
+        <div class="ui-field" *ngIf="usb58">
+          <label for="st-format" class="ui-label">USB receipt style</label>
+          <select class="ui-input" id="st-format" [(ngModel)]="s.matchBrowser" (ngModelChange)="sample = undefined">
+            <option [ngValue]="false">Printer text · Rs.</option>
+            <option [ngValue]="true">Match browser receipt · logo and ₹</option>
+          </select>
+          <span class="ui-hint" *ngIf="s.matchBrowser">Uses 384-dot graphics on POS-58-Series. Test once before saving. Choose printer text if the USB test is incomplete.</span>
+          <span class="ui-hint" *ngIf="!s.matchBrowser">Look for POS-58-Series on a USB port. The short test ends with “Tear below this line”.</span>
+        </div>
       </div>
     </div>
 
@@ -137,24 +185,6 @@
       <p class="ui-hint" *ngIf="!isAndroid">This device does not look like Android. RawBT only works on Android.</p>
     </div>
 
-    <!-- Browser -->
-    <div class="ui-card" *ngIf="s.method === 'browser'">
-      <h2>Browser print dialog</h2>
-      <p>Choose the {{ s.paper }} mm roll in the print dialog. Set margins to <b>None</b> and scale to <b>100%</b>.
-        Turn off headers and footers. Use black and white for thermal paper.</p>
-      <div class="ui-field">
-        <label for="st-length" class="ui-label">Paper length</label>
-        <select id="st-length" class="ui-input" [(ngModel)]="s.useRollLength">
-          <option [ngValue]="true">Continuous roll · start at top</option>
-          <option [ngValue]="false">Exact receipt length · custom page or PDF</option>
-        </select>
-        <span class="ui-hint" *ngIf="s.useRollLength">A fixed paper size in the Windows driver still controls how much paper feeds.
-          If the full sheet feeds out, enable blank space removal in the driver if available or use Print Bridge with USB.</span>
-        <span class="ui-hint" *ngIf="!s.useRollLength">For printers that accept a different length for every bill.
-          If a large gap appears above the logo, switch to continuous roll.</span>
-      </div>
-    </div>
-
     <!-- Paper & behaviour -->
     <div class="ui-card" *ngIf="s.method !== 'none'">
       <h2>Paper and receipts</h2>
@@ -166,7 +196,7 @@
             <button type="button" [class.on]="s.paper === 80" (click)="onPaperChange(80)">80 mm (3 inch)</button>
           </div>
         </div>
-        <div class="ui-field" *ngIf="s.method !== 'browser'">
+        <div class="ui-field" *ngIf="s.method !== 'browser' && !(usb58 && s.matchBrowser)">
           <label class="ui-label" for="st-cols">Characters per line</label>
           <select id="st-cols" class="ui-input" [(ngModel)]="s.columns">
             <option *ngFor="let c of columnOptions" [ngValue]="c.value">{{ c.label }}</option>
@@ -191,11 +221,11 @@
       </div>
 
       <div class="checks">
-        <label class="ui-check" *ngIf="s.method === 'bridge'">
+        <label class="ui-check" *ngIf="s.method === 'bridge' && !(usb58 && s.matchBrowser)">
           <input id="st-logo" type="checkbox" [(ngModel)]="s.printLogo" />
           Print café logo (requires GS v 0 graphics support)
         </label>
-        <span class="ui-hint" *ngIf="s.method === 'bridge' && s.printLogo">Use Test print first. Turn the logo off if you see stray symbols.</span>
+        <span class="ui-hint" *ngIf="s.method === 'bridge' && s.printLogo && !(usb58 && s.matchBrowser)">Use Test print first. Turn the logo off if you see stray symbols.</span>
         <label class="ui-check"><input type="checkbox" [(ngModel)]="s.autoPrint" /> Print automatically when a bill is completed</label>
         <label class="ui-check"><input type="checkbox" [(ngModel)]="s.markDuplicates" /> Mark reprints as “DUPLICATE”</label>
         <label class="ui-check" *ngIf="s.method !== 'browser'"><input type="checkbox" [(ngModel)]="s.autoCut" /> Printer has an auto-cutter (cut after each receipt)</label>
@@ -209,7 +239,7 @@
     <div class="sticky-actions">
       <button class="btn btn-ghost" (click)="resetPrinter()" aria-label="Reset to defaults">Reset<span class="reset-extra">&nbsp;to defaults</span></button>
       <span class="grow"></span>
-      <button class="btn btn-outline" (click)="testPrint()" [disabled]="testing || discovering || s.method === 'none' || missingPrinter || !!printerIssue">{{ testing ? 'Printing…' : 'Test print' }}</button>
+      <button class="btn btn-outline" (click)="testPrint()" [disabled]="testing || previewing || discovering || s.method === 'none' || missingPrinter || !!printerIssue">{{ testing ? 'Printing…' : 'Test print' }}</button>
       <button class="btn btn-primary" (click)="savePrinter()" [disabled]="!dirty || missingPrinter || testing || discovering || !!printerIssue">{{ dirty ? 'Save' : 'Saved' }}</button>
     </div>
   </ng-container>

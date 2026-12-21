@@ -15,7 +15,7 @@ describe('Windows USB receipt setup', () => {
   let save: jasmine.Spy;
 
   beforeEach(() => {
-    print = jasmine.createSpyObj('ReceiptPrintService', ['bridgeHealth', 'bridgePrinters', 'printTest']);
+    print = jasmine.createSpyObj('ReceiptPrintService', ['bridgeHealth', 'bridgePrinters', 'printTest', 'previewReceipt']);
     print.bridgeHealth.and.resolveTo({ version: '1', platform: 'win32' });
     print.bridgePrinters.and.resolveTo([pdf, pos]);
     save = jasmine.createSpy('save');
@@ -37,7 +37,7 @@ describe('Windows USB receipt setup', () => {
 
   it('shows the kit and only tests or saves after an explicit choice', async () => {
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('.usb-setup a[download]')?.getAttribute('href')).toBe('assets/Windows-USB.zip?v=1.0.1');
+    expect(root.querySelector('.usb-setup a[download]')?.getAttribute('href')).toBe('assets/Windows-USB.zip?v=1.0.2');
     expect(root.querySelector('.usb-setup code')?.textContent).toBe(window.location.origin);
     expect(page.targetName).toBe('Office printer');
     expect(print.bridgeHealth).not.toHaveBeenCalled();
@@ -57,6 +57,23 @@ describe('Windows USB receipt setup', () => {
     expect(save).not.toHaveBeenCalled();
     page.savePrinter();
     expect(save).toHaveBeenCalledOnceWith(settings);
+  });
+
+  it('previews unsaved settings on screen and clears the image when changing paper or print method', async () => {
+    print.previewReceipt.and.resolveTo({ dots: new ImageData(384, 712), pageMm: 90.3 });
+    page.onPaperChange(58);
+    await page.togglePreview();
+    fixture.detectChanges();
+    expect(print.previewReceipt.calls.mostRecent().args[0].paper).toBe(58);
+    expect(fixture.nativeElement.querySelector('figcaption').textContent).toContain('119 mm unused');
+    expect(page.sample?.url).toMatch(/^data:image\/png/);
+    page.onPaperChange(80);
+    expect(page.sample).toBeUndefined();
+    await page.togglePreview();
+    await page.setupPos58();
+    expect(page.sample).toBeUndefined();
+    expect(print.printTest).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
   });
 
   it('requires a manual choice for ambiguous or unrelated queues', async () => {
