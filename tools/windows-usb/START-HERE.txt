@@ -1,5 +1,9 @@
 Kovai's Brew Cafe | Windows USB printing | AT POS HOP-H58
 
+Start with Check Printer.bat on the billing PC. It checks the USB
+queue, Windows Print Spooler, Node.js and Print Bridge without printing.
+If a job is waiting, check the queue before you try again.
+
 On the Windows billing computer
 
 1. Connect the printer by USB. Check that POS-58-Series is installed
@@ -26,8 +30,10 @@ If the last line is hidden, increase the extra lines by one. If too
 much paper feeds out, reduce by one. Keep enough room to tear cleanly.
 The optional logo needs GS v 0 graphics support. Test before saving.
 
-If the printer's own self-test also has faded or missing text, try
-a fresh thermal roll. Contact the printer supplier if that persists.
+If the print is faint or blank, switch off the printer, hold FEED as
+you turn it on and release FEED for one built-in test. If that is
+faint too, try a fresh thermal roll and check the paper orientation.
+See https://www.atpos.in/troubleshooting-and-faq/ for AT POS support.
 
 Troubleshooting
 

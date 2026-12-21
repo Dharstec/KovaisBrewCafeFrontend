@@ -29,6 +29,26 @@
   span:empty { display: none; }
 }
 
+.printer-summary, .printer-feedback {
+  display: grid;
+  gap: 4px;
+  margin-block: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  strong { margin-left: 5px; }
+}
+.printer-feedback {
+  position: sticky;
+  bottom: calc(66px + env(safe-area-inset-bottom));
+  z-index: 1;
+  background: white;
+  border: 1px solid currentColor;
+  padding: 10px;
+  border-radius: 10px;
+  color: #07644a;
+}
+.issue { color: #a61b1b; font-weight: 600; }
+
 .methods {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));

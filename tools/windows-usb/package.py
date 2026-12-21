@@ -12,6 +12,7 @@ OUTPUT = FRONTEND / "src/assets/Windows-USB.zip"
 FILES = {
     "START-HERE.txt": HERE,
     "Start Printer.bat": HERE,
+    "Check Printer.bat": HERE,
     "setup.js": HERE,
     "print-bridge/bridge.js": BACKEND,
     "print-bridge/windows/raw-print.ps1": BACKEND,

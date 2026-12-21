@@ -1,0 +1,73 @@
+import { defaultPrinterSettings, PrinterSettings, PrinterSettingsService } from './printer-settings.service';
+
+describe('Printer preferences on a till', () => {
+  const key = 'kb_printer_settings_v1';
+  const usb: PrinterSettings = {
+    ...defaultPrinterSettings(), method: 'bridge',
+    target: { type: 'system', name: 'POS-58-Series' }, autoPrint: false, tearFeed: 1,
+  };
+  let original: string | null;
+  let store: PrinterSettingsService;
+
+  beforeEach(() => {
+    original = localStorage.getItem(key);
+    localStorage.removeItem(key);
+    store = new PrinterSettingsService();
+  });
+
+  afterEach(() => {
+    store.ngOnDestroy();
+    if (original === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, original);
+  });
+
+  function notifyStorageChange(storageArea: Storage = localStorage, changedKey: string | null = key) {
+    window.dispatchEvent(new StorageEvent('storage', { key: changedKey, storageArea }));
+  }
+
+  it('saves the USB queue, operations and feed for the next visit', () => {
+    expect(store.save(usb)).toBeTrue();
+    store.ngOnDestroy();
+    store = new PrinterSettingsService();
+    expect(store.value).toEqual(usb);
+  });
+
+  it('reports failure and keeps the active queue when a write is blocked', () => {
+    store.save(usb);
+    const draft = { ...usb, tearFeed: 4 };
+    const write = spyOn(Storage.prototype, 'setItem').and.throwError('Quota exceeded');
+    const result = store.save(draft);
+    write.and.callThrough();
+    expect(result).toBeFalse();
+    expect(store.value).toEqual(usb);
+    expect(draft.tearFeed).toBe(4);
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(usb);
+  });
+
+  it('picks up the other tab’s printer without writing back or mutating the open draft', () => {
+    const draft = store.value;
+    localStorage.setItem(key, JSON.stringify(usb));
+    const write = spyOn(Storage.prototype, 'setItem').and.callThrough();
+    notifyStorageChange();
+    expect(store.value).toEqual(usb);
+    expect(draft).toEqual(defaultPrinterSettings());
+    expect(write).not.toHaveBeenCalled();
+    localStorage.removeItem(key);
+    notifyStorageChange();
+    expect(store.value).toEqual(defaultPrinterSettings());
+  });
+
+  it('ignores unrelated keys, session storage, invalid data and events after teardown', () => {
+    store.save(usb);
+    localStorage.setItem(key, '{');
+    notifyStorageChange();
+    expect(store.value).toEqual(usb);
+    localStorage.removeItem(key);
+    notifyStorageChange(sessionStorage);
+    notifyStorageChange(localStorage, 'user');
+    expect(store.value).toEqual(usb);
+    store.ngOnDestroy();
+    notifyStorageChange();
+    expect(store.value).toEqual(usb);
+  });
+});

@@ -37,7 +37,7 @@ describe('Windows USB receipt setup', () => {
 
   it('shows the kit and only tests or saves after an explicit choice', async () => {
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('.usb-setup a[download]')?.getAttribute('href')).toBe('assets/Windows-USB.zip');
+    expect(root.querySelector('.usb-setup a[download]')?.getAttribute('href')).toBe('assets/Windows-USB.zip?v=1.0.1');
     expect(root.querySelector('.usb-setup code')?.textContent).toBe(window.location.origin);
     expect(page.targetName).toBe('Office printer');
     expect(print.bridgeHealth).not.toHaveBeenCalled();
@@ -71,6 +71,53 @@ describe('Windows USB receipt setup', () => {
     page.targetName = 'AT POS H58';
     await page.listPrinters();
     expect(page.targetName).toBe('AT POS H58');
+  });
+
+  it('recognizes compact AT POS names and reports the Windows port', async () => {
+    for (const name of ['ATPOS H58', 'HOP-H58BT', 'AT POS H58BT']) {
+      print.bridgePrinters.and.resolveTo([pdf, { name, port: 'USB001:', status: 'Normal' }]);
+      await page.setupPos58();
+      fixture.detectChanges();
+      expect(page.targetName).toBe(name);
+      expect(fixture.nativeElement.querySelector('.usb-actions').textContent).toContain('USB001:');
+      expect(page.printerIssue).toBe('');
+    }
+  });
+
+  it('does not send paper to a reported offline or missing printer and recovers on refresh', async () => {
+    print.bridgePrinters.and.resolveTo([{ ...pos, status: 'Offline' }]);
+    await page.setupPos58();
+    expect(page.printerIssue).toContain('Offline');
+    await page.testPrint();
+    print.bridgePrinters.and.resolveTo([pdf]);
+    await page.listPrinters();
+    expect(page.printerIssue).toContain('no longer listed');
+    await page.testPrint();
+    expect(print.printTest).not.toHaveBeenCalled();
+    print.bridgePrinters.and.resolveTo([pos]);
+    await page.checkBridge();
+    expect(page.printerIssue).toBe('');
+    await page.testPrint();
+    expect(print.printTest).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a failed save and retains the previous active print method', async () => {
+    await page.setupPos58();
+    save.and.returnValue(false);
+    page.savePrinter();
+    expect(page.saveError).toContain('Could not save');
+    expect(page.targetName).toBe(pos.name);
+    expect(page.savedMethod).toContain('Browser');
+  });
+
+  it('keeps a print error visible, with no automatic retry', async () => {
+    await page.setupPos58();
+    print.printTest.and.rejectWith(new Error('Printer is paused'));
+    await page.testPrint();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.printer-feedback').textContent).toContain('Printer is paused');
+    expect(print.printTest).toHaveBeenCalledTimes(1);
+    expect(save).not.toHaveBeenCalled();
   });
 
   it('allows retry after starting the bridge without sending a print', async () => {

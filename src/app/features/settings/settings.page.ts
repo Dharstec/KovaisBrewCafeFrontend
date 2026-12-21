@@ -75,6 +75,12 @@ export class SettingsPage implements OnInit {
   bridgePrinterList: BridgePrinter[] = [];
   loadingPrinters = false;
   testing = false;
+  listError = '';
+  printError = '';
+  printResult = '';
+  saveError = '';
+  private listed = false;
+  private connectionId = 0;
 
   /* ══════════════ receipt (shop) ══════════════ */
   shop: Shop | null = null;
@@ -147,6 +153,37 @@ export class SettingsPage implements OnInit {
     return this.s.method === 'bridge' && !(this.targetType === 'system' ? this.targetName : this.targetHost).trim();
   }
 
+  get savedMethod(): string {
+    const { method, target } = this.store.value;
+    if (method === 'bridge') return target.type === 'system' ? target.name : target.host;
+    return this.methods.find(m => m.key === method)?.title || '';
+  }
+
+  get selectedQueue(): BridgePrinter | undefined {
+    return this.bridgePrinterList.find(p => p.name === this.targetName);
+  }
+
+  get printerIssue(): string {
+    if (this.s.method !== 'bridge' || this.targetType !== 'system' || !this.listed) return '';
+    if (!this.bridgePrinterList.length) return 'No printers found. Check the USB cable and Windows printer driver.';
+    if (!this.targetName) return '';
+    const queue = this.selectedQueue;
+    if (!queue) return 'This printer is no longer listed in Windows. Choose a printer or check the USB cable.';
+    const status = queue.status || '';
+    if (/Offline|Paused|PaperOut|PaperJam|DoorOpen|Error|NotAvailable|UserIntervention/i.test(status)) {
+      return `${queue.name} reports ${status}. Check the printer and Windows queue, then select Check connection.`;
+    }
+    return '';
+  }
+
+  resetConnection() {
+    this.connectionId++;
+    this.bridgeState = 'unknown';
+    this.bridgeInfo = this.listError = this.printError = this.printResult = '';
+    this.listed = this.loadingPrinters = false;
+    this.bridgePrinterList = [];
+  }
+
   /** Change only the draft. The cashier can check the queue and test it before saving. */
   async setupPos58() {
     if (this.discovering) return;
@@ -158,13 +195,15 @@ export class SettingsPage implements OnInit {
     };
     this.targetType = 'system';
     this.targetName = '';
-    this.bridgePrinterList = [];
+    this.resetConnection();
     await this.checkBridge();
   }
 
   setMethod(m: PrintMethod) {
+    if (this.s.method === m) return;
+    this.resetConnection();
     this.s.method = m;
-    if (m === 'bridge' && this.bridgeState === 'unknown') void this.checkBridge();
+    if (m === 'bridge') void this.checkBridge();
   }
 
   onPaperChange(width: number) {
@@ -183,27 +222,39 @@ export class SettingsPage implements OnInit {
       this.toast.warn('Enter the printer’s IP address', 'e.g. 192.168.1.50 (printed on the printer’s self-test page).');
       return;
     }
-    this.store.save(next);
+    if (this.store.save(next) === false) {
+      this.saveError = 'Could not save printer settings. Allow site storage or free browser space and save again.';
+      this.toast.error('Printer settings were not saved', this.saveError);
+      return;
+    }
+    this.saveError = '';
     this.s = this.copy(this.store.value);
     this.readTarget(this.s.target);
     this.toast.success('Printer settings saved', 'Saved on this device only.');
   }
 
   resetPrinter() {
+    this.resetConnection();
+    this.saveError = '';
     this.s = this.copy(defaultPrinterSettings());
     this.readTarget(this.s.target);
   }
 
   async testPrint() {
-    if (this.testing) return;
+    if (this.testing || this.discovering || this.missingPrinter || this.printerIssue) return;
     this.testing = true;
+    this.printError = this.printResult = '';
+    const job = this.composed();
     try {
-      await this.receiptPrint.printTest(this.composed());
-      if (this.s.method !== 'browser') {
-        this.toast.success('Test sent to the printer', 'Check text clarity and the space below the last line.');
+      await this.receiptPrint.printTest(job);
+      if (job.method === 'bridge') {
+        const printer = job.target.type === 'system' ? job.target.name : job.target.host;
+        this.printResult = `Test sent to ${printer}. Check the paper before saving. If nothing printed, check the queue before retrying.`;
+      } else if (job.method === 'rawbt') {
+        this.printResult = 'Test sent to RawBT. Check the receipt before saving.';
       }
     } catch (e) {
-      this.toast.error('Test print failed', apiErrorMessage(e, 'The printer did not answer.'));
+      this.printError = apiErrorMessage(e, 'The printer did not answer.');
     } finally {
       this.testing = false;
     }
@@ -211,14 +262,17 @@ export class SettingsPage implements OnInit {
 
   async checkBridge() {
     if (this.discovering) return;
+    this.resetConnection();
+    const id = this.connectionId;
     this.bridgeState = 'checking';
-    this.bridgeInfo = '';
     try {
       const h = await this.receiptPrint.bridgeHealth(this.composed());
+      if (id !== this.connectionId) return;
       this.bridgeState = 'ok';
-      this.bridgeInfo = `Connected · version ${h.version || '?'} on ${h.platform || 'this PC'}`;
+      this.bridgeInfo = `Print Bridge ${h.version} connected`;
       if (this.s.method === 'bridge' && this.targetType === 'system') await this.listPrinters();
     } catch (e) {
+      if (id !== this.connectionId) return;
       this.bridgeState = 'down';
       this.bridgeInfo = apiErrorMessage(e, 'Print Bridge is not answering.');
     }
@@ -226,21 +280,29 @@ export class SettingsPage implements OnInit {
 
   async listPrinters() {
     if (this.discovering) return;
+    const id = this.connectionId;
     this.loadingPrinters = true;
+    this.listed = false;
+    this.listError = '';
+    this.bridgePrinterList = [];
     try {
-      this.bridgePrinterList = await this.receiptPrint.bridgePrinters(this.composed());
+      const printers = await this.receiptPrint.bridgePrinters(this.composed());
+      if (id !== this.connectionId) return;
+      this.bridgePrinterList = printers;
+      this.listed = true;
       // An office printer or "Microsoft Print to PDF" may be the only queue.
       // Leave the choice to the cashier unless the 58 mm USB match is unique.
       if (!this.targetName && this.usb58) {
         const matches = this.bridgePrinterList.filter(p =>
-          (!p.port || /^USB\d+$/i.test(p.port)) && /\b(?:POS[- _]*H?|HOP[- _]*H)58\b/i.test(p.name)
+          (!p.port || /^USB\d+:?$/i.test(p.port.trim())) &&
+          /\b(?:(?:AT[- _]*)?POS[- _]*H?|HOP[- _]*H)58(?:BT)?\b/i.test(p.name)
         );
         if (matches.length === 1) this.targetName = matches[0].name;
       }
     } catch (e) {
-      this.toast.error('Could not list printers', apiErrorMessage(e));
+      if (id === this.connectionId) this.listError = apiErrorMessage(e, 'Cannot read the Windows printer list.');
     } finally {
-      this.loadingPrinters = false;
+      if (id === this.connectionId) this.loadingPrinters = false;
     }
   }
 

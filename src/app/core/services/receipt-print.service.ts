@@ -73,8 +73,8 @@ export class ReceiptPrintService {
     const view = this.printer.toReceiptView(billToReceiptSource(bill, duplicate));
     await this.sendReceipt(view, shop, s);
 
-    // Count it, so the next print says DUPLICATE. A failure here must not
-    // look like a failed print: the paper is already out.
+    // Record the handoff only after the print method accepts the request.
+    // A failed audit update must not trigger another physical copy.
     try {
       const res = await firstValueFrom(this.bills.markPrinted(bill.id));
       bill.print_count = res.print_count;
@@ -119,13 +119,22 @@ export class ReceiptPrintService {
   /* ── Print Bridge ─────────────────────────────────────────── */
 
   async bridgeHealth(s: PrinterSettings = this.settings.value): Promise<{ version: string; platform: string }> {
-    const body = await this.bridge(s, '/health', { method: 'GET' }, 4000);
-    return { version: String(body.version || ''), platform: String(body.platform || '') };
+    // On first use the cashier may need to answer a browser permission prompt.
+    const body = await this.bridge(s, '/health', { method: 'GET' }, 30000);
+    if (body.name !== 'kovais-print-bridge' || typeof body.version !== 'string' || typeof body.platform !== 'string') {
+      throw new Error('The address did not return the café Print Bridge. Check the bridge address.');
+    }
+    return { version: body.version, platform: body.platform };
   }
 
   async bridgePrinters(s: PrinterSettings = this.settings.value): Promise<BridgePrinter[]> {
     const body = await this.bridge(s, '/printers', { method: 'GET' }, 20000);
-    return Array.isArray(body.printers) ? body.printers : [];
+    if (!Array.isArray(body.printers) || !body.printers.every((p: BridgePrinter) =>
+      typeof p?.name === 'string' && p.name.trim() &&
+      (p.port == null || typeof p.port === 'string') && (p.status == null || typeof p.status === 'string'))) {
+      throw new Error('The printer list was incomplete. Run Check Printer.bat on the billing PC.');
+    }
+    return body.printers;
   }
 
   /* ── internals ────────────────────────────────────────────── */
@@ -170,10 +179,14 @@ export class ReceiptPrintService {
       if (t.type === 'system' ? !t.name : !t.host) {
         throw new Error('Choose the receipt printer under Settings → Printer.');
       }
-      await this.bridge(s, '/print', {
+      // Each copy can spend up to 30 seconds in the local print queue.
+      const result = await this.bridge(s, '/print', {
         method: 'POST',
         body: JSON.stringify({ printer: t, data: this.printer.toBase64(bytes), copies }),
-      }, 30000);
+      }, copies * 30000 + 10000);
+      if (result.bytes !== bytes.byteLength || result.copies !== copies) {
+        throw new Error('The printer helper did not confirm the full receipt. Check the print queue before retrying.');
+      }
       return;
     }
     throw new Error('Unknown print method. Check Settings → Printer.');
@@ -186,20 +199,29 @@ export class ReceiptPrintService {
     const headers: Record<string, string> = {};
     if (init.body) headers['Content-Type'] = 'application/json';
     if (s.bridgeToken) headers['X-Bridge-Token'] = s.bridgeToken;
-    let res: Response;
     try {
-      res = await fetch(s.bridgeUrl + path, { ...init, headers, signal: ctrl.signal, cache: 'no-store' });
-    } catch {
-      throw new Error(
-        'Print Bridge is not answering on this computer. Start "Kovais Print Bridge" and allow Chrome to reach it, ' +
-        'or change the print method under Settings → Printer.');
+      const response = await fetch(s.bridgeUrl + path, { ...init, headers, signal: ctrl.signal, cache: 'no-store' });
+      const body = await response.json().catch(() => null);
+      if (ctrl.signal.aborted) throw new Error('Timed out');
+      if (!response.ok || body?.ok !== true) {
+        if (typeof body?.message === 'string' && body.message) throw new Error(body.message);
+        throw new Error(path === '/print'
+          ? 'No valid print confirmation. Check the print queue before retrying.'
+          : 'No valid reply from the café Print Bridge. Check the bridge address and run Check Printer.bat.');
+      }
+      return body;
+    } catch (error) {
+      if (ctrl.signal.aborted) {
+        throw new Error(path === '/print'
+          ? 'Print confirmation timed out. Check the print queue before retrying.'
+          : 'Connection timed out. Allow local network access for this site and check again.');
+      }
+      if (!(error instanceof TypeError)) throw error;
+      throw new Error(path === '/print'
+        ? 'Print Bridge could not confirm this receipt. Check the print queue and Start Printer.bat before retrying.'
+        : 'Cannot reach Print Bridge. Open Start Printer.bat, check the allowed site address and allow local network access for this site.');
     } finally {
       clearTimeout(timer);
     }
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok || body?.ok === false) {
-      throw new Error(body?.message || `Print Bridge error (${res.status})`);
-    }
-    return body;
   }
 }

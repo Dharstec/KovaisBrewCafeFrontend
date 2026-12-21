@@ -17,11 +17,11 @@
   <ng-container *ngIf="tab === 'printer'">
     <section class="ui-card usb-setup" *ngIf="!isAndroid && (s.method === 'browser' || s.method === 'bridge')">
       <div>
-        <h2>58 mm USB printer on Windows</h2>
+        <h2>AT POS · 58 mm USB printer on Windows</h2>
         <p>A fixed 58 × 210 mm sheet can leave blank paper. Direct USB uses the printer’s own fonts and feeds only the receipt and tear space.</p>
         <ol>
           <li>Install <a href="https://nodejs.org/" target="_blank" rel="noopener">Node.js LTS</a> on the billing PC.
-            <a href="assets/Windows-USB.zip" download>Download the Windows USB kit</a> and extract the ZIP.</li>
+            <a href="assets/Windows-USB.zip?v=1.0.1" download>Download the Windows USB kit</a> and extract it. <b>Check Printer.bat</b> checks the connection without printing.</li>
           <li>Run <b>Start Printer.bat</b>. When asked, paste <code>{{ siteOrigin }}</code> and leave the window open.</li>
           <li>Choose <b>Set up POS-58 USB</b> and allow local network access if asked.
             Confirm the printer, then use <b>Test print</b> and <b>Save</b>.</li>
@@ -32,12 +32,22 @@
         <span aria-live="polite">
           <ng-container *ngIf="usb58">
             <ng-container *ngIf="discovering">Finding USB printer…</ng-container>
-            <ng-container *ngIf="!discovering && bridgeState === 'down'">Start Print Bridge and check the connection below.</ng-container>
-            <ng-container *ngIf="!discovering && bridgeState !== 'down'">{{ targetName || 'Choose the printer below.' }}</ng-container>
+            <ng-container *ngIf="!discovering && bridgeState === 'ok' && !printerIssue && !listError">
+              {{ targetName || 'Choose the printer below.' }}
+              <ng-container *ngIf="selectedQueue as queue">
+                <br>{{ queue.port }} {{ queue.status }}
+              </ng-container>
+            </ng-container>
           </ng-container>
         </span>
       </div>
     </section>
+    <div class="printer-summary" role="status">
+      <span>Active for billing <strong>{{ savedMethod }}</strong></span>
+      <span *ngIf="dirty">Save to use your changes for billing.</span>
+      <span *ngIf="s.method === 'bridge' && bridgeState === 'down'" class="issue">{{ bridgeInfo }}</span>
+      <span *ngIf="s.method === 'bridge' && targetType === 'system' && (listError || printerIssue)" class="issue">{{ listError || printerIssue }}</span>
+    </div>
 
     <div class="ui-card">
       <h2>How this device prints</h2>
@@ -61,11 +71,11 @@
       <div class="ui-form-grid">
         <div class="ui-field">
           <label class="ui-label" for="br-url">Bridge address</label>
-          <input id="br-url" class="ui-input" [(ngModel)]="s.bridgeUrl" placeholder="http://127.0.0.1:9123" />
+          <input id="br-url" class="ui-input" [(ngModel)]="s.bridgeUrl" (ngModelChange)="resetConnection()" placeholder="http://127.0.0.1:9123" />
         </div>
         <div class="ui-field">
           <label class="ui-label" for="br-token">Bridge token (optional)</label>
-          <input id="br-token" class="ui-input" type="password" [(ngModel)]="s.bridgeToken" autocomplete="off" placeholder="Only if set on the bridge" />
+          <input id="br-token" class="ui-input" type="password" [(ngModel)]="s.bridgeToken" (ngModelChange)="resetConnection()" autocomplete="off" placeholder="Only if set on the bridge" />
         </div>
       </div>
 
@@ -103,7 +113,7 @@
             <label class="ui-label" for="br-name">Printer name</label>
             <select id="br-name" class="ui-input" [(ngModel)]="targetName" *ngIf="bridgePrinterList.length; else typedName">
               <option value="">Choose…</option>
-              <option *ngFor="let p of bridgePrinterList" [value]="p.name">{{ p.name }}{{ p.port ? ' (' + p.port + ')' : '' }}</option>
+              <option *ngFor="let p of bridgePrinterList" [value]="p.name">{{ p.name }}{{ p.port ? ' (' + p.port + ')' : '' }}{{ p.status ? ' · ' + p.status : '' }}</option>
             </select>
             <ng-template #typedName>
               <input id="br-name" class="ui-input" [(ngModel)]="targetName" [placeholder]="usb58 ? 'e.g. POS-58-Series' : 'e.g. POS-80'" />
@@ -193,11 +203,14 @@
       </div>
     </div>
 
+    <div class="printer-feedback" *ngIf="printResult || printError || saveError" role="status" [class.issue]="printError || saveError">
+      {{ saveError || printError || printResult }}
+    </div>
     <div class="sticky-actions">
       <button class="btn btn-ghost" (click)="resetPrinter()" aria-label="Reset to defaults">Reset<span class="reset-extra">&nbsp;to defaults</span></button>
       <span class="grow"></span>
-      <button class="btn btn-outline" (click)="testPrint()" [disabled]="testing || s.method === 'none' || missingPrinter">{{ testing ? 'Printing…' : 'Test print' }}</button>
-      <button class="btn btn-primary" (click)="savePrinter()" [disabled]="!dirty || missingPrinter">{{ dirty ? 'Save' : 'Saved' }}</button>
+      <button class="btn btn-outline" (click)="testPrint()" [disabled]="testing || discovering || s.method === 'none' || missingPrinter || !!printerIssue">{{ testing ? 'Printing…' : 'Test print' }}</button>
+      <button class="btn btn-primary" (click)="savePrinter()" [disabled]="!dirty || missingPrinter || testing || discovering || !!printerIssue">{{ dirty ? 'Save' : 'Saved' }}</button>
     </div>
   </ng-container>
 

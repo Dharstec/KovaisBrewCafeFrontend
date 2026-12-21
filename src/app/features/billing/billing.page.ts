@@ -625,7 +625,7 @@ export class BillingPage implements OnInit, OnDestroy {
     try {
       await this.receiptPrint.printBill(bill);
     } catch (e) {
-      this.toast.error('Receipt not printed', `${apiErrorMessage(e, 'Printer problem')} Use Reprint when the printer is ready.`);
+      this.toast.error(`Bill #${bill.id} saved · Check printer`, apiErrorMessage(e, 'Check the print queue before retrying.'));
     }
   }
 
@@ -638,9 +638,9 @@ export class BillingPage implements OnInit, OnDestroy {
     this.reprinting = true;
     try {
       const res = await this.receiptPrint.printBill(this.lastBill);
-      if (res.duplicate) this.toast.info('Reprinted', `Bill #${this.lastBill.id} — marked DUPLICATE`);
+      if (res.duplicate) this.toast.info('Reprint requested', `Bill #${this.lastBill.id} — marked DUPLICATE`);
     } catch (e) {
-      this.toast.error('Receipt not printed', apiErrorMessage(e, 'Printer problem'));
+      this.toast.error('Check printer', apiErrorMessage(e, 'Check the print queue before retrying.'));
     } finally {
       this.reprinting = false;
     }

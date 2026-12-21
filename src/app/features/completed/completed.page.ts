@@ -189,7 +189,7 @@ export class CompletedPage implements OnInit {
     this.printingId = bill.id;
     try {
       const res = await this.receiptPrint.printBill(bill);
-      if (res.duplicate) this.toast.info('Reprinted', `Bill #${bill.id} — marked DUPLICATE`);
+      if (res.duplicate) this.toast.info('Reprint requested', `Bill #${bill.id} — marked DUPLICATE`);
     } catch (e) {
       this.toast.error('Print failed', apiErrorMessage(e, 'Could not print the receipt.'));
     } finally {

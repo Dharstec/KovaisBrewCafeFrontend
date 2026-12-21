@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, OnDestroy } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { DEFAULT_COLUMNS, PaperWidth } from './printer.service';
 
@@ -62,34 +62,60 @@ export function defaultPrinterSettings(): PrinterSettings {
 }
 
 @Injectable({ providedIn: 'root' })
-export class PrinterSettingsService {
+export class PrinterSettingsService implements OnDestroy {
 
-  private subject = new BehaviorSubject<PrinterSettings>(this.load());
+  private readonly subject = new BehaviorSubject<PrinterSettings>(this.load() ?? defaultPrinterSettings());
   readonly settings$ = this.subject.asObservable();
+
+  // A cashier may leave Billing open while configuring the printer in a second tab.
+  private readonly onStorage = (event: StorageEvent) => {
+    if (event.key !== KEY && event.key !== null) return;
+    // Re-read the current value so a delayed event cannot undo a newer save.
+    const latest = this.load(event.storageArea);
+    if (latest) this.subject.next(latest);
+  };
+
+  constructor() {
+    if (typeof window !== 'undefined') window.addEventListener('storage', this.onStorage);
+  }
+
+  ngOnDestroy(): void {
+    if (typeof window !== 'undefined') window.removeEventListener('storage', this.onStorage);
+  }
 
   get value(): PrinterSettings {
     return this.subject.value;
   }
 
-  save(next: PrinterSettings): void {
+  /** Leave the active printer unchanged if storage is blocked or full. */
+  save(next: PrinterSettings): boolean {
+    if (typeof window === 'undefined') return false;
     const clean = this.normalize(next);
-    this.subject.next(clean);
-    if (typeof localStorage !== 'undefined') {
-      try { localStorage.setItem(KEY, JSON.stringify(clean)); } catch { /* storage full or blocked */ }
-    }
-  }
-
-  reset(): void {
-    this.save(defaultPrinterSettings());
-  }
-
-  private load(): PrinterSettings {
-    if (typeof localStorage === 'undefined') return defaultPrinterSettings();
     try {
-      const raw = localStorage.getItem(KEY);
-      return raw ? this.normalize({ ...defaultPrinterSettings(), ...JSON.parse(raw) }) : defaultPrinterSettings();
+      window.localStorage.setItem(KEY, JSON.stringify(clean));
     } catch {
-      return defaultPrinterSettings();
+      return false;
+    }
+    this.subject.next(clean);
+    return true;
+  }
+
+  reset(): boolean {
+    return this.save(defaultPrinterSettings());
+  }
+
+  private load(source?: Storage | null): PrinterSettings | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      const storage = window.localStorage;
+      if (source !== undefined && source !== storage) return null;
+      const raw = storage.getItem(KEY);
+      if (raw === null) return defaultPrinterSettings();
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return null;
+      return this.normalize({ ...defaultPrinterSettings(), ...saved });
+    } catch {
+      return null;
     }
   }
 
