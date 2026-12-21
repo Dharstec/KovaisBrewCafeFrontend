@@ -1,46 +1,37 @@
 Kovai's Brew Cafe | Windows printing | AT POS HOP-H58
 
-Large gaps between receipts in Chrome or Edge
+Stop the blank gap between receipts
 
-First try these steps with your existing printer. A fixed 58 x 210 mm
-sheet can leave blank paper between one footer and the next logo.
+BROWSER TEST on the slip or Chrome's 58 x 210 mm preview means the
+billing app still sends pages through the Windows driver. The USB
+cable alone does not select direct printing in the billing app.
 
-1. Double-click Paper Settings.bat on the billing PC. This only opens
-   POS-58-Series properties. It works without Node.js or Print Bridge.
-   For another name, open Printers and scanners in Windows, select
-   your printer and open Printer properties.
-2. Under Device Settings, look for Installable Options. If available,
-   set "Blank space at page's end" to "Do not print" or "No blank".
-   For "Feed distance after print", use the shortest distance that
-   clears the last line at the tear edge. Select Apply, then OK.
-3. In the billing app, open Settings > Printer and choose Browser print
-   dialog, 58 mm and Continuous roll. Save. In Chrome or Edge, choose
-   POS-58-Series, one copy, margins None, scale 100% and headers and
-   footers off. Check the gap on your next receipt.
+1. On the Windows billing PC, extract the whole ZIP to a new folder.
+   Close any older printer helper first. Double-click Start Printer.bat.
+   Keep it open while billing. Open it again after a Windows restart.
+   The portable kit includes Node.js for Windows x64 and is set to
+   https://kovaisbrewcafe.com. The small kit requires Node.js LTS
+   from https://nodejs.org/ and asks for your billing address.
+2. In the same browser and profile used for sales, go to Completed
+   and click Use AT POS USB. Allow local network access for your
+   billing site if asked. Look for Direct USB and POS-58-Series.
+   This saves the setting on this PC without printing anything.
+3. Open Settings > Printer. Select Test print once if needed. Look
+   for USB TEST and a complete bottom line. If the browser print
+   window opens, cancel it. Follow the manual steps below.
 
-If these options are missing or the gap remains, use direct USB below.
+Manual setup or older app
 
-Direct USB with Print Bridge
-
-Start with Check Printer.bat on the billing PC. It checks the USB
-queue, Windows Print Spooler, Node.js and Print Bridge without printing.
-If a job is waiting, check the queue before you try again.
-
-1. Connect the printer by USB. Check that POS-58-Series is installed
-   in Windows. Install Node.js LTS from https://nodejs.org/ if needed.
-2. Extract the entire ZIP into a folder in Documents. Close any older
-   Print Bridge window. Double-click Start Printer.bat.
-3. On first use, paste the cafe website address shown in Settings >
-   Printer and press Enter. Check that the allowed site matches your
-   billing website. Leave the window open. Open Start Printer.bat
-   again after restarting Windows.
-4. In Chrome or Edge, select Settings > Printer > Set up POS-58 USB.
-   If prompted, allow local network access for your billing site.
-   Confirm POS-58-Series on the correct USB port. If needed, use Find
-   printers or type the exact Windows printer name.
-5. Select Test print once. In printer text mode, look for the number
-   ruler and "Tear below this line". If the last line clears the tear
-   edge, select Save. Settings apply to this browser on this PC.
+1. In Settings > Printer click Set up POS-58 USB. Confirm the
+   POS-58-Series printer on its USB port. For a different printer
+   name, use Find printers or enter the exact Windows printer name.
+2. Under USB receipt style select Match browser receipt for the logo
+   and rupee symbol. Use 58 mm, one copy, no cutter and 2 tear lines.
+   Click Save. Check that the active printer is POS-58-Series.
+3. Test once. If graphics are incomplete or garbled choose Printer
+   text and Save. Its test ends with "Tear below this line".
+   Check Printer.bat checks the Windows queue and the printer helper
+   without printing. Check for pending jobs before retrying.
 
 Paper and print quality
 
@@ -60,11 +51,17 @@ See https://www.atpos.in/troubleshooting-and-faq/ for AT POS support.
 
 Troubleshooting direct USB
 
-* A browser print dialog means browser printing is still selected.
-  Repeat steps 4 and 5 in the browser you use for billing.
+* If Chrome still opens a print dialog, cancel it and verify the
+  active printer in Settings. Use the same browser profile and site.
 * Check that http://127.0.0.1:9123/health shows "ok" set to true.
   If the allowed site is wrong, close the printer window, delete
   POS-site.txt in the extracted folder and repeat steps 2 and 3.
 * If Windows rejects a RAW job, ask the printer supplier for the
   correct ESC/POS USB driver. Check the Windows queue before retrying
   so you avoid printing an extra copy.
+
+If you choose to stay with browser printing, Paper Settings.bat opens
+POS-58-Series properties. Under Device Settings, look for Blank space
+at page's end and choose Do not print if available. Set Feed distance
+after print to the shortest distance that still clears the footer.
+These options and their effect vary by driver.

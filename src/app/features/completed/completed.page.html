@@ -6,9 +6,14 @@
       <h1 class="cmp-header__title">Bills</h1>
       <p class="cmp-header__sub" *ngIf="isManager">Completed, void and cancelled bills — reprint, history, corrections</p>
       <p class="cmp-header__sub" *ngIf="!isManager">Today's completed bills</p>
-      <a *ngIf="receiptPrint.offerUsbSetup" class="usb-link" routerLink="/settings" [queryParams]="{ tab: 'printer' }">
-        Reduce blank paper on 58 mm receipts
-      </a>
+      <div class="printer-line" *ngIf="receiptPrint.offerUsbSetup || receiptPrint.direct58Name">
+        <ng-container *ngIf="receiptPrint.offerUsbSetup">
+          <span>Browser · 58 mm</span>
+          <app-pos58-setup [disabled]="printingId !== null"></app-pos58-setup>
+        </ng-container>
+        <strong *ngIf="receiptPrint.direct58Name">Direct USB · {{ receiptPrint.direct58Name }}</strong>
+        <a class="usb-link" routerLink="/settings" [queryParams]="{ tab: 'printer' }">Printer settings</a>
+      </div>
     </div>
 
     <div class="cmp-header__pills" *ngIf="isManager">
@@ -154,7 +159,7 @@
 
       <!-- FOOTER -->
       <div class="bc-footer">
-        <button class="btn-print" *ngIf="b.status !== 'CANCELLED'" [disabled]="printingId !== null" (click)="printBill(b)">
+        <button class="btn-print" *ngIf="b.status !== 'CANCELLED'" [disabled]="printingId !== null || receiptPrint.connectingUsb" (click)="printBill(b)">
           <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
           {{ printingId === b.id ? 'Printing…' : (b.print_count ? 'Reprint' : 'Print') }}
         </button>

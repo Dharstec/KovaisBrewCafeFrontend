@@ -227,7 +227,8 @@ h3 { font-size: 14px; margin-bottom: 8px; }
 }
 .print-status, .ps-link, .ps-toggle { display: flex; align-items: center; gap: 6px; }
 .print-status {
-  .ps-toggle { flex-shrink: 0; } justify-content: space-between; margin-top: 6px;
+  .ps-toggle { flex-shrink: 0; }
+  flex-wrap: wrap; justify-content: space-between; margin-top: 6px;
   color: $muted; font-size: 12px;
 }
 .ps-link, .ps-toggle { min-height: 30px; cursor: pointer; }

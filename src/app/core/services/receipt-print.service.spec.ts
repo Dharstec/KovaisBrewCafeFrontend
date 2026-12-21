@@ -69,6 +69,76 @@ describe('Direct printer confirmations', () => {
     expect(browser).not.toHaveBeenCalled();
   });
 
+  describe('Switching the Windows browser till to direct USB', () => {
+    const queue = { name: 'POS-58-Series', port: 'USB001:', status: 'Normal' };
+    let store: { value: PrinterSettings; save: jasmine.Spy };
+    let dialog: jasmine.Spy;
+    let printers: jasmine.Spy;
+
+    beforeEach(() => {
+      store = TestBed.inject(PrinterSettingsService) as unknown as typeof store;
+      store.value = { ...settings, method: 'browser', autoPrint: false, markDuplicates: false,
+        copies: 3, autoCut: true, openDrawer: true, bridgeToken: 'local' };
+      store.save = jasmine.createSpy('save').and.callFake((next: PrinterSettings) => {
+        store.value = next;
+        return true;
+      });
+      dialog = spyOn(window, 'print');
+      spyOn(printer, 'bridgeHealth').and.resolveTo({ version: '1.0.1', platform: 'win32' });
+      printers = spyOn(printer, 'bridgePrinters').and.resolveTo([queue]);
+    });
+
+    afterEach(() => {
+      expect(request).not.toHaveBeenCalled();
+      expect(markPrinted).not.toHaveBeenCalled();
+      expect(dialog).not.toHaveBeenCalled();
+      expect(printer.connectingUsb).toBeFalse();
+    });
+
+    it('saves the sole USB receipt printer with one copy, two tear lines and the same café layout', async () => {
+      printers.and.resolveTo([queue, { name: 'Office printer', port: 'USB002' }]);
+      expect(await printer.activatePos58()).toBe(queue.name);
+      expect(store.save).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        target: { type: 'system', name: queue.name }, method: 'bridge', matchBrowser: true, paper: 58,
+        copies: 1, columns: 32, tearFeed: 2, autoCut: false, openDrawer: false, autoPrint: false,
+        markDuplicates: false, bridgeToken: 'local',
+      }));
+      expect(printer.direct58Name).toBe(queue.name);
+    });
+
+    it('leaves browser printing unchanged for ambiguous, unnamed, network, offline and unknown queues', async () => {
+      for (const queues of [
+        [], [queue, { ...queue, port: 'USB002' }], [{ ...queue, port: 'IP_192.168.10.1' }],
+        [{ ...queue, port: undefined }], [{ ...queue, name: 'Microsoft Print to PDF' }],
+        [{ ...queue, status: 'Offline' }], [{ ...queue, status: 'PaperOut' }], [{ ...queue, status: 'Unknown' }],
+      ]) {
+        printers.and.resolveTo(queues);
+        await expectAsync(printer.activatePos58()).toBeRejected();
+      }
+      expect(store.save).not.toHaveBeenCalled();
+      expect(store.value.method).toBe('browser');
+    });
+
+    it('avoids concurrent setup, browser test or sale while checking, and respects another tab', async () => {
+      let release!: (queues: (typeof queue)[]) => void;
+      printers.and.returnValue(new Promise(resolve => { release = resolve; }));
+      const pending = printer.activatePos58();
+      await expectAsync(printer.activatePos58()).toBeRejectedWithError(/progress/);
+      await expectAsync(printer.printTest(store.value)).toBeRejectedWithError(/setup/);
+      await expectAsync(printer.printBill(bill())).toBeRejectedWithError(/setup/);
+      store.value = { ...store.value, method: 'none' };
+      release([queue]);
+      await expectAsync(pending).toBeRejectedWithError(/changed/);
+      expect(store.save).not.toHaveBeenCalled();
+    });
+
+    it('reports a blocked save instead of claiming activation', async () => {
+      store.save.and.returnValue(false);
+      await expectAsync(printer.activatePos58()).toBeRejectedWithError(/Could not save/);
+      expect(printer.direct58Name).toBe('');
+    });
+  });
+
   describe('58 mm receipt graphics', () => {
     let usb: PrinterSettings;
     let browser: jasmine.Spy;

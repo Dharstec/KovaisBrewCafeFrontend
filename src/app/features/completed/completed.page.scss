@@ -25,6 +25,15 @@ $radius:  14px;
 // ═══════════════════════════════════════════
 //  HEADER
 // ═══════════════════════════════════════════
+.printer-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: $text2;
+  font-size: 13px;
+  strong { overflow-wrap: anywhere; color: #086047; }
+}
 .usb-link {
   color: #a53e0b;
   font-size: 13px;

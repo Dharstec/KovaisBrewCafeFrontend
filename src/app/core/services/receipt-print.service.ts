@@ -7,8 +7,7 @@ import { PrintHostService, PrintJob } from '../../shared/print-host/print-host.s
 import { PrinterService, PrintDoc, ReceiptShop, ReceiptSource, ReceiptView } from './printer.service';
 import { PrinterSettings, PrinterSettingsService } from './printer-settings.service';
 import { ShopProfileService } from './shop-profile.service';
-
-export interface BridgePrinter { name: string; driver?: string; port?: string; status?: string; }
+import { BridgePrinter, isPos58Usb, pos58Settings, printerFault } from './pos58';
 
 /** A bill from the API, in the shape the receipt is built from. */
 export function billToReceiptSource(bill: Bill, duplicate = false): ReceiptSource {
@@ -57,6 +56,53 @@ export class ReceiptPrintService {
       typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
   }
 
+  get direct58Name(): string {
+    const s = this.settings.value;
+    return s.method === 'bridge' && s.paper === 58 && s.target.type === 'system' ? s.target.name : '';
+  }
+
+  private connecting = false;
+  get connectingUsb(): boolean { return this.connecting; }
+
+  /** Cashier-requested switch. No test, bill, drawer or automatic browser retry. */
+  async activatePos58(): Promise<string> {
+    if (this.connecting) throw new Error('USB setup is already in progress.');
+    this.connecting = true;
+    try {
+      return await this.connectPos58();
+    } finally {
+      this.connecting = false;
+    }
+  }
+
+  private async connectPos58(): Promise<string> {
+    const current = this.settings.value;
+    if (current.method !== 'browser' || current.paper !== 58) {
+      throw new Error('Printer settings changed. Check the active printer before continuing.');
+    }
+    const next = pos58Settings(current, true);
+    const health = await this.bridgeHealth(next);
+    if (health.platform !== 'win32') throw new Error('Start the Windows printer kit on this billing PC.');
+    const queues = (await this.bridgePrinters(next)).filter(isPos58Usb);
+    if (queues.length !== 1) {
+      throw new Error(queues.length
+        ? 'Multiple POS-58 printers found. Choose the correct USB printer in Printer settings.'
+        : 'No POS-58 found on a USB port. Check the cable and printer name in Windows or select it manually in Printer settings.');
+    }
+    const queue = queues[0];
+    const problem = printerFault(queue);
+    if (problem) throw new Error(problem);
+    if (!/^(Normal|Idle|Ready|Printing|Processing|Busy|0)$/i.test(queue.status?.trim() || '')) {
+      throw new Error('Cannot confirm the printer status. Check the Windows queue or choose the printer manually.');
+    }
+    if (this.settings.value !== current) {
+      throw new Error('Printer settings changed during setup. Check the active printer before continuing.');
+    }
+    next.target = { type: 'system', name: queue.name };
+    if (!this.settings.save(next)) throw new Error('Could not save the USB printer. Allow site storage on this PC.');
+    return queue.name;
+  }
+
   get autoPrint(): boolean {
     return this.enabled && this.settings.value.autoPrint;
   }
@@ -66,6 +112,7 @@ export class ReceiptPrintService {
    * DUPLICATE. Throws an Error with a message for the cashier on failure.
    */
   async printBill(bill: Bill): Promise<{ printed: boolean; duplicate: boolean }> {
+    if (this.connecting) throw new Error('Wait for USB setup to finish, then print this bill from Completed.');
     const s = this.settings.value;
     if (s.method === 'none') return { printed: false, duplicate: false };
 
@@ -87,6 +134,7 @@ export class ReceiptPrintService {
 
   /** Print a report (the day close) on the receipt printer. */
   async printDoc(doc: PrintDoc): Promise<void> {
+    if (this.connecting) throw new Error('Wait for USB setup to finish before printing.');
     const s = this.settings.value;
     if (s.method === 'none') throw new Error('This device is set not to print. Change it under Settings → Printer.');
     const shop = await this.shops.receipt();
@@ -103,6 +151,7 @@ export class ReceiptPrintService {
 
   /** Short paper check. A full sample is available on screen without printing. */
   async printTest(s: PrinterSettings): Promise<void> {
+    if (this.connecting) throw new Error('Wait for USB setup to finish before testing.');
     if (s.method === 'none') throw new Error('Choose how this device prints first.');
     const shop = await this.shops.receipt();
     if (s.method === 'browser' || this.graphics(s)) {

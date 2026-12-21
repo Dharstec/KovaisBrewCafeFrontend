@@ -11,7 +11,9 @@ import {
   BridgeTarget, PrintMethod, PrinterSettings, PrinterSettingsService, defaultPrinterSettings
 } from '../../core/services/printer-settings.service';
 import { DOTS_PER_MM } from '../../core/services/receipt-raster';
-import { BridgePrinter, ReceiptPrintService } from '../../core/services/receipt-print.service';
+import { BridgePrinter, isPos58Usb, pos58Settings, printerFault } from '../../core/services/pos58';
+import { Pos58SetupComponent } from '../../shared/pos58-setup.component';
+import { ReceiptPrintService } from '../../core/services/receipt-print.service';
 import { ShopProfileService, toReceiptShop } from '../../core/services/shop-profile.service';
 import { DEFAULT_COLUMNS, PaperWidth, ReceiptShop } from '../../core/services/printer.service';
 
@@ -29,7 +31,7 @@ const TABS: SettingsTab[] = ['printer', 'receipt', 'account'];
 @Component({
   standalone: true,
   selector: 'app-settings-page',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, Pos58SetupComponent],
   templateUrl: './settings.page.html',
   styleUrls: ['./settings.page.scss']
 })
@@ -157,9 +159,10 @@ export class SettingsPage implements OnInit {
     return this.s.method === 'bridge' && !(this.targetType === 'system' ? this.targetName : this.targetHost).trim();
   }
 
+  // Always show the saved queue separately from pending changes.
   get savedMethod(): string {
     const { method, target } = this.store.value;
-    if (method === 'bridge') return target.type === 'system' ? target.name : target.host;
+    if (method === 'bridge') return target.type === 'system' ? 'Direct USB · ' + target.name : target.host;
     return this.methods.find(m => m.key === method)?.title || '';
   }
 
@@ -173,11 +176,7 @@ export class SettingsPage implements OnInit {
     if (!this.targetName) return '';
     const queue = this.selectedQueue;
     if (!queue) return 'This printer is no longer listed in Windows. Choose a printer or check the USB cable.';
-    const status = queue.status || '';
-    if (/Offline|Paused|PaperOut|PaperJam|DoorOpen|Error|NotAvailable|UserIntervention/i.test(status)) {
-      return `${queue.name} reports ${status}. Check the printer and Windows queue, then select Check connection.`;
-    }
-    return '';
+    return printerFault(queue);
   }
 
   resetConnection() {
@@ -192,14 +191,8 @@ export class SettingsPage implements OnInit {
   /** Change only the draft. The cashier can check the queue and test it before saving. */
   async setupPos58() {
     if (this.discovering) return;
-    const { bridgeUrl } = defaultPrinterSettings();
-    this.s = {
-      ...this.s, method: 'bridge', paper: 58, columns: DEFAULT_COLUMNS[58],
-      copies: 1, tearFeed: 2, printLogo: false, matchBrowser: false, autoCut: false, openDrawer: false,
-      bridgeUrl, bridgeToken: this.s.bridgeUrl === bridgeUrl ? this.s.bridgeToken : '',
-    };
-    this.targetType = 'system';
-    this.targetName = '';
+    this.s = pos58Settings(this.s, false);
+    this.readTarget(this.s.target);
     this.resetConnection();
     await this.checkBridge();
   }
@@ -237,6 +230,14 @@ export class SettingsPage implements OnInit {
     this.s = this.copy(this.store.value);
     this.readTarget(this.s.target);
     this.toast.success('Printer settings saved', 'Saved on this device only.');
+  }
+
+  usbActivated() {
+    this.resetConnection();
+    this.saveError = '';
+    this.s = this.copy(this.store.value);
+    this.readTarget(this.s.target);
+    this.printResult = 'Direct USB saved. Use Test print once to check USB TEST and the tear edge.';
   }
 
   resetPrinter() {
@@ -330,10 +331,7 @@ export class SettingsPage implements OnInit {
       // An office printer or "Microsoft Print to PDF" may be the only queue.
       // Leave the choice to the cashier unless the 58 mm USB match is unique.
       if (!this.targetName && this.usb58) {
-        const matches = this.bridgePrinterList.filter(p =>
-          (!p.port || /^USB\d+:?$/i.test(p.port.trim())) &&
-          /\b(?:(?:AT[- _]*)?POS[- _]*H?|HOP[- _]*H)58(?:BT)?\b/i.test(p.name)
-        );
+        const matches = this.bridgePrinterList.filter(isPos58Usb);
         if (matches.length === 1) this.targetName = matches[0].name;
       }
     } catch (e) {

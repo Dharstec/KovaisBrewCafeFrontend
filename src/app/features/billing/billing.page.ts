@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
+import { Pos58SetupComponent } from '../../shared/pos58-setup.component';
 import { BillingShortcuts } from './billing-shortcuts';
 import { BillingStore, CartLine } from '../../core/state/billing.store';
 import { ProductApi }        from '../../core/api/product.api';
@@ -27,7 +28,7 @@ const PRINT_METHOD_LABEL: Record<string, string> = {
 @Component({
   standalone: true,
   selector: 'app-billing-page',
-  imports: [CommonModule, FormsModule, RouterLink, BillingShortcuts],
+  imports: [CommonModule, FormsModule, RouterLink, BillingShortcuts, Pos58SetupComponent],
   templateUrl: './billing.page.html',
   styleUrls: ['./billing.page.scss']
 })
@@ -168,12 +169,13 @@ export class BillingPage implements OnInit, OnDestroy {
   }
 
   get canComplete(): boolean {
-    return this.cart.length > 0 && this.paymentChosen && !this.tenderShort && !this.isCompleting && !this.isSaving;
+    return !(this.printAfter && this.receiptPrint.connectingUsb) &&
+      this.cart.length > 0 && this.paymentChosen && !this.tenderShort && !this.isCompleting && !this.isSaving;
   }
 
   get printerLabel(): string {
     const s = this.printerSettings.value;
-    if (this.receiptPrint.offerUsbSetup) return 'Browser · Paper settings';
+    if (this.receiptPrint.offerUsbSetup) return 'Browser';
     if (s.method === 'bridge' && s.target.type === 'system') return `${s.target.name || 'Print Bridge'} · ${s.paper} mm`;
     return s.method === 'none' ? PRINT_METHOD_LABEL['none'] : `${PRINT_METHOD_LABEL[s.method]} · ${s.paper} mm`;
   }
@@ -546,7 +548,7 @@ export class BillingPage implements OnInit, OnDestroy {
      COMPLETE — one request: save + complete, safe to retry
   ════════════════════════════════ */
   completeBill() {
-    if (this.isCompleting || this.isSaving) return;
+    if (this.isCompleting || this.isSaving || (this.printAfter && this.receiptPrint.connectingUsb)) return;
     if (!this.cart.length) { this.showError('Cart is empty'); return; }
     const missing = this.manualPriceMissing;
     if (missing) { this.showError(`Enter a price for ${missing.name}`); return; }
