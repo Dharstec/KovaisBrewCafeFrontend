@@ -49,7 +49,8 @@ export class SettingsPage implements OnInit {
   readonly desktop = this.receiptPrint.desktop;
   readonly windowsApp = this.receiptPrint.windowsApp;
 
-  readonly isAdmin = this.auth.isAdmin();
+  readonly isSuperAdmin = this.auth.isSuperAdmin();
+  get canEditOutlet() { return this.isSuperAdmin && this.auth.hasOutlet(); }
   readonly user = this.auth.getUser();
   readonly isAndroid = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
   readonly kit = WINDOWS_KIT;
@@ -125,7 +126,7 @@ export class SettingsPage implements OnInit {
   }
 
   private openTab(t: SettingsTab, updateUrl: boolean) {
-    if (t === 'receipt' && !this.isAdmin) t = 'printer';
+    if (t === 'receipt' && !this.canEditOutlet) t = 'printer';
     this.tab = t;
     if (t === 'receipt' && !this.shop && !this.shopLoading) this.loadShop();
     if (updateUrl) {
@@ -405,7 +406,7 @@ export class SettingsPage implements OnInit {
 
   saveShop() {
     const shop = this.shop;
-    if (!shop || this.shopSaving) return;
+    if (!shop || this.shopSaving || !this.canEditOutlet) return;
     const f = this.shopForm;
     if (!f.name.trim()) { this.shopError = 'The shop name is required.'; return; }
     const body: ShopUpdate = {
@@ -427,6 +428,7 @@ export class SettingsPage implements OnInit {
         if (!this.auth.isCurrentSession(session)) return;
         this.shop = res.data;
         this.profile.remember(res.data);
+        this.auth.notifyShopsChanged();
         this.toast.success('Receipt details saved', 'New receipts use them straight away.');
       },
       error: err => {

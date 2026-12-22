@@ -6,9 +6,19 @@
 }
 
 /* ── Header ── */
-.up-header { margin-bottom: 20px; }
-.up-title { font-size: 24px; font-weight: 650; letter-spacing: -.03em; color: var(--text-primary); margin: 0; }
+.up-header, .up-toolbar, .up-load-error {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+  overflow-wrap: anywhere;
+}
+.up-title { font-size: clamp(26px, 3vw, 34px); font-weight: 650; letter-spacing: -.04em; color: var(--text-primary); margin: 0; }
+.up-cafe { margin: 0 0 4px; color: var(--brand-primary); font-size: 12px; font-weight: 650; }
 .up-subtitle { color: var(--text-muted); font-size: 13px; margin: 4px 0 0; }
+.up-load-error { color: var(--color-danger); font-size: 13px; }
 
 /* ── Tabs ── */
 .up-tabs {
@@ -17,7 +27,6 @@
   background: var(--surface-hover);
   border-radius: 10px;
   padding: 4px;
-  margin-bottom: 20px;
   width: fit-content;
 }
 
@@ -34,7 +43,7 @@
 
   &:hover { color: var(--text-primary); }
 
-  &--active {
+  &[aria-pressed=true] {
     background: var(--color-surface);
     color: var(--text-primary);
     box-shadow: var(--shadow-sm);
@@ -42,11 +51,18 @@
 }
 
 /* ── Toolbar ── */
-.up-toolbar {
+.up-filter {
   display: flex;
-  justify-content: flex-end;
-  margin-bottom: 14px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  max-width: min(100%, 340px);
+  select { min-width: 0; }
 }
+
+button:disabled, select:disabled { opacity: .55; cursor: default; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--focus-ring); }
 
 /* ── Buttons ── */
 .up-btn {
@@ -56,17 +72,17 @@
   border-radius: 8px;
   border: none;
 
-  &--primary  { padding: 9px 18px; background: var(--action-bg); color: var(--action-fg); font-size: 13px; &:hover { background: var(--action-hover); } }
+  &--primary  { padding: 10px 16px; background: var(--action-bg); color: var(--action-fg); font-size: 14px; display: flex; align-items: center; gap: 6px;
+    svg { height: 18px; width: 18px; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+    &:hover:not(:disabled) { background: var(--action-hover); }
+  }
   &--ghost    { padding: 9px 18px; background: var(--color-surface); border: 1px solid var(--color-border-md); font-weight: 500; font-size: 13px; }
   &--success  { padding: 9px 20px; background: var(--action-bg); color: var(--action-fg); font-size: 13px; &:hover:not(:disabled) { background: var(--action-hover); } &:disabled { opacity: .6; } }
   &--nowrap   { white-space: nowrap; }
   &--edit     { padding: 5px 12px; background: var(--surface-subtle); border: 1px solid var(--color-border-md); font-size: 12px; margin-right: 4px; }
   &--delete   { padding: 5px 12px; background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-danger); font-size: 12px; }
-  &--save     { padding: 6px 12px; background: var(--action-bg); color: var(--action-fg); font-size: 12px; margin-right: 4px; }
-  &--edit:hover, &--cancel:hover, &--ghost:hover { background: var(--surface-hover); }
+  &--edit:hover:not(:disabled), &--ghost:hover { background: var(--surface-hover); }
   &--delete:hover { background: var(--color-danger-bg); }
-  &--save:hover { background: var(--action-hover); }
-  &--cancel   { padding: 6px 10px; background: var(--color-surface); border: 1px solid var(--color-border-md); font-weight: 500; font-size: 12px; }
 }
 
 /* ── Card / Form ── */
@@ -79,15 +95,16 @@
   box-sizing: border-box;
 }
 
-.up-card-title { font-size: 16px; font-weight: 600; color: var(--text-primary); margin: 0 0 16px; }
+.up-card-title { font-size: 16px; font-weight: 600; color: var(--text-primary); margin: 0 0 16px; overflow-wrap: anywhere; }
 
 .up-form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
   gap: 12px;
 }
 
-.up-field--grow { flex: 1; min-width: 220px; }
+.up-field { min-width: 0; }
+.up-field--grow { flex: 1; min-width: min(220px, 100%); }
 
 .up-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px; }
 .up-required { color: var(--color-danger); }
@@ -103,15 +120,12 @@
   box-sizing: border-box;
 
   &:focus { border-color: var(--brand-primary); }
-  &--sm { padding: 7px 10px; border: 1px solid var(--color-border-md); border-radius: 6px; font-size: 13px; }
 }
 
 .up-error {
   margin-top: 10px;
   color: var(--color-danger);
   font-size: 13px;
-
-  &--sm { margin-top: 0; font-size: 11px; margin-bottom: 4px; }
 }
 
 .up-form-actions {
@@ -146,7 +160,7 @@
   border-collapse: collapse;
   font-size: 13px;
 
-  &--users { min-width: 700px; }
+  &--users { min-width: 610px; }
   &--roles { min-width: 400px; }
 
   th {
@@ -159,7 +173,7 @@
     white-space: nowrap;
   }
 
-  td { padding: 12px 16px; }
+  td { padding: 16px; }
 }
 
 .up-row {
@@ -173,8 +187,7 @@
   border-bottom: 1px solid var(--color-border);
   background: var(--brand-light);
 
-  td { padding: 10px 8px; }
-  td:first-child, td:nth-child(3) { padding: 10px 16px; }
+  td { padding: 20px; }
 }
 
 .up-strong, .up-text { overflow-wrap: anywhere; }
@@ -196,8 +209,8 @@
 .up-muted { color: var(--text-muted); }
 .up-strong { font-weight: 600; color: var(--text-primary); }
 .up-text { color: var(--text-secondary); }
-.up-text-dim { color: var(--text-muted); }
-.up-all-shops { color: var(--text-muted); font-size: 12px; }
+.up-email, .up-disabled { display: block; margin-top: 3px; font-size: 12px; font-weight: 450; color: var(--text-muted); }
+.up-disabled { color: var(--color-danger); }
 
 .up-badge-you {
   margin-left: 6px;
@@ -219,7 +232,7 @@
   background: var(--surface-subtle);
   color: var(--text-secondary);
 
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   &--owner   { background: var(--brand-light); color: var(--brand-primary); }
   &--admin   { background: var(--color-warn-bg); color: var(--color-warn); }
   &--manager { background: var(--color-info-bg); color: var(--color-info); }
@@ -263,7 +276,8 @@
 /* ── Mobile ── */
 @media (max-width: 640px) {
   .up-wrap { padding: 16px var(--page-padding) 40px; }
-  .up-title { font-size: 20px; }
+  .up-title { font-size: 22px; }
+  .up-filter { width: 100%; max-width: none; }
 
   .up-tabs { width: 100%; }
   .up-tab { flex: 1; text-align: center; }
@@ -281,7 +295,5 @@
   .up-btn--success { min-height: 40px; }
 
   .up-btn--edit,
-  .up-btn--delete,
-  .up-btn--save,
-  .up-btn--cancel { min-height: 34px; }
+  .up-btn--delete { min-height: 34px; }
 }

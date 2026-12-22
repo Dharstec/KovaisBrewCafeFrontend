@@ -2,17 +2,41 @@
 
   <!-- Header -->
   <div class="up-header">
-    <h1 class="up-title">Users &amp; roles</h1>
-    <p class="up-subtitle">{{ isSuperAdmin ? 'Manage staff access and sign users out for the selected café.' : 'Manage staff accounts and shop access.' }}</p>
+    <div>
+      <p class="up-cafe" *ngIf="currentShop as outlet">{{ outlet.cafe_name }}</p>
+      <h1 class="up-title">{{ isSuperAdmin ? 'Users & roles' : 'Outlet staff' }}</h1>
+      <p *ngIf="!isSuperAdmin && currentShop as outlet" class="up-subtitle">Manage staff at <strong>{{ outlet.name }}</strong>.</p>
+    </div>
+    <button *ngIf="activeTab === 'users' && !showCreateForm" (click)="toggleCreate()" class="up-btn up-btn--primary"
+            [disabled]="editingUserId !== null || !currentShop || !roles.length || !!usersError">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      Add user
+    </button>
   </div>
 
   <!-- Tabs -->
-  <div class="up-tabs">
-    <button (click)="setTab('users')" class="up-tab" [class.up-tab--active]="activeTab==='users'">
-      Users
-    </button>
-    <button (click)="setTab('roles')" class="up-tab" [class.up-tab--active]="activeTab==='roles'">
-      Roles
+  <div *ngIf="isSuperAdmin" class="up-toolbar">
+    <div class="up-tabs">
+      <button (click)="setTab('users')" class="up-tab" [attr.aria-pressed]="activeTab==='users'">Users</button>
+      <button (click)="setTab('roles')" class="up-tab" [attr.aria-pressed]="activeTab==='roles'">Roles</button>
+    </div>
+    <label class="up-filter" *ngIf="activeTab === 'users' && currentShop as outlet">
+      <ng-container *ngIf="hasOtherOutlets; else singleOutlet">
+        Show
+        <select class="up-input" aria-label="Filter users by outlet" [(ngModel)]="outletFilter"
+                [disabled]="editingUserId !== null || showCreateForm">
+          <option [ngValue]="null">All outlets</option>
+          <option *ngFor="let s of shops" [ngValue]="s.id">{{ s.name }}</option>
+        </select>
+      </ng-container>
+      <ng-template #singleOutlet>{{ outlet.name }}</ng-template>
+    </label>
+  </div>
+
+  <div *ngIf="shopsError || rolesError || usersError" role="alert" class="up-load-error">
+    {{ shopsError || rolesError || usersError }}
+    <button (click)="shopsError ? loadShops() : rolesError ? loadRoles() : loadUsers()" class="up-btn up-btn--ghost">
+      Try again
     </button>
   </div>
 
@@ -21,61 +45,53 @@
        ════════════════════════════════ -->
   <ng-container *ngIf="activeTab === 'users'">
 
-    <!-- Toolbar -->
-    <div class="up-toolbar">
-      <button (click)="toggleCreate()" class="up-btn up-btn--primary">
-        {{ showCreateForm ? 'Cancel' : '+ Create user' }}
-      </button>
-    </div>
-
     <!-- Create User Form -->
     <div *ngIf="showCreateForm" class="up-card">
-      <h2 class="up-card-title">New User</h2>
+      <h2 class="up-card-title">New user</h2>
 
       <div class="up-form-grid">
         <div class="up-field">
-          <label class="up-label">
+          <label class="up-label" for="new-username">
             Username <span class="up-required">*</span>
           </label>
-          <input type="text" [(ngModel)]="createForm.user_name" placeholder="e.g. John" class="up-input"/>
+          <input type="text" id="new-username" [(ngModel)]="createForm.user_name" autocomplete="off" class="up-input"/>
         </div>
         <div class="up-field">
-          <label class="up-label">
+          <label class="up-label" for="new-email">
             Email <span class="up-required">*</span>
           </label>
-          <input type="email" [(ngModel)]="createForm.email" placeholder="user@email.com" class="up-input"/>
+          <input type="email" id="new-email" [(ngModel)]="createForm.email" autocomplete="off" class="up-input"/>
         </div>
         <div class="up-field">
-          <label class="up-label">
+          <label class="up-label" for="new-password">
             Password <span class="up-required">*</span>
           </label>
-          <input type="password" [(ngModel)]="createForm.password" placeholder="••••••••" class="up-input"/>
+          <input type="password" id="new-password" [(ngModel)]="createForm.password" placeholder="At least 8 characters" autocomplete="new-password" class="up-input"/>
         </div>
         <div class="up-field">
-          <label class="up-label">
+          <label class="up-label" for="new-role">
             Role <span class="up-required">*</span>
           </label>
-          <select [(ngModel)]="createForm.role_id" class="up-input">
+          <select id="new-role" [(ngModel)]="createForm.role_id" class="up-input">
             <option [ngValue]="null">Select role…</option>
-            <option *ngFor="let r of roles" [ngValue]="r.id">{{ r.role_type }}</option>
+            <option *ngFor="let r of roles" [ngValue]="r.id">{{ r.role_type === 'Admin' ? 'Outlet admin' : r.role_type }}</option>
           </select>
         </div>
-        <div class="up-field" *ngIf="createForm.role_id && !isAdminRole(createForm.role_id)">
-          <label class="up-label">Shop</label>
-          <select [(ngModel)]="createForm.shop_id" class="up-input">
-            <option [ngValue]="null">Current outlet</option>
+        <div class="up-field" *ngIf="isSuperAdmin">
+          <label class="up-label" for="new-outlet">Outlet <span class="up-required">*</span></label>
+          <select id="new-outlet" [(ngModel)]="createForm.shop_id" class="up-input">
             <option *ngFor="let s of shops" [ngValue]="s.id">{{ s.name }}</option>
           </select>
         </div>
       </div>
 
-      <div *ngIf="createError" class="up-error">{{ createError }}</div>
+      <div *ngIf="createError" role="alert" class="up-error">{{ createError }}</div>
       <div class="up-form-actions">
-        <button (click)="toggleCreate()" class="up-btn up-btn--ghost">
+        <button (click)="toggleCreate()" [disabled]="createLoading" class="up-btn up-btn--ghost">
           Cancel
         </button>
         <button (click)="submitCreate()" [disabled]="createLoading" class="up-btn up-btn--success">
-          {{ createLoading ? 'Creating…' : 'Create User' }}
+          {{ createLoading ? 'Creating…' : 'Create user' }}
         </button>
       </div>
     </div>
@@ -83,40 +99,41 @@
     <!-- Users Table -->
     <div *ngIf="usersLoading" class="up-loading">Loading…</div>
 
-    <div *ngIf="!usersLoading" class="up-table-wrap">
+    <div *ngIf="!usersLoading && !usersError" class="up-table-wrap">
       <table class="up-table up-table--users ui-stack">
         <thead>
           <tr>
-            <th>#</th>
-            <th>Username</th>
-            <th>Email</th>
+            <th>User</th>
             <th>Role</th>
-            <th>Shop</th>
+            <th *ngIf="isSuperAdmin">Outlet</th>
             <th>Created</th>
             <th>Actions</th>
           </tr>
         </thead>
         <tbody>
-          <ng-container *ngFor="let u of users">
+          <ng-container *ngFor="let u of visibleUsers">
 
             <!-- VIEW ROW -->
             <tr *ngIf="editingUserId !== u.id" class="up-row" [class.up-row--me]="u.id === currentUserId">
-              <td class="up-muted cell-wide-only">{{ u.id }}</td>
               <td class="up-strong cell-main">
                 {{ u.user_name }}
                 <span *ngIf="u.id === currentUserId" class="up-badge-you">YOU</span>
+                <span class="up-email">{{ u.email }}</span>
               </td>
-              <td class="up-text" data-label="Email">{{ u.email }}</td>
               <td class="cell-end">
                 <span class="up-role-badge"
                       [class.up-role-badge--owner]="u.is_super_admin"
                       [class.up-role-badge--admin]="!u.is_super_admin && u.role_type==='Admin'"
                       [class.up-role-badge--manager]="u.role_type==='Manager'"
                       [class.up-role-badge--default]="u.role_type!=='Admin' && u.role_type!=='Manager'">
-                  {{ u.is_super_admin ? 'Super Admin' : u.role_type }}
+                  {{ u.is_super_admin ? 'Super Admin' : u.role_type === 'Admin' ? 'Outlet admin' : u.role_type }}
                 </span>
               </td>
-              <td class="up-text" data-label="Shop">{{ u.is_super_admin ? 'All cafés' : u.shop_name || 'All café outlets' }}</td>
+              <td *ngIf="isSuperAdmin" class="up-text" data-label="Outlet">
+                <span>{{ u.is_super_admin ? 'All cafés' : u.shop_name || 'Unassigned' }}
+                  <span *ngIf="u.shop_active === false" class="up-disabled">Disabled</span>
+                </span>
+              </td>
               <td class="up-muted" data-label="Created">{{ fmtDate(u.created_at) }}</td>
               <td class="cell-actions">
                 <span *ngIf="u.is_super_admin" class="up-protected" title="Only the owner can change their password in Settings">
@@ -124,7 +141,7 @@
                   Protected
                 </span>
                 <div *ngIf="!u.is_super_admin" class="up-actions">
-                  <button (click)="startEdit(u)" class="up-btn up-btn--edit">Edit</button>
+                  <button (click)="startEdit(u)" [disabled]="showCreateForm || editingUserId !== null || !currentShop || !roles.length" class="up-btn up-btn--edit">Edit</button>
                   <button (click)="makeResetLink(u)" class="up-btn up-btn--edit"
                           title="Make a one-time link to set a new password">Reset link</button>
                   <button *ngIf="isSuperAdmin && u.id !== currentUserId" (click)="revokeSessions(u)"
@@ -139,42 +156,51 @@
 
             <!-- EDIT ROW -->
             <tr *ngIf="editingUserId === u.id" class="up-edit-row">
-              <td class="up-muted">{{ u.id }}</td>
-              <td>
-                <input type="text" [(ngModel)]="editForm.user_name" class="up-input up-input--sm"/>
-              </td>
-              <td class="up-text-dim" data-label="Email">{{ u.email }}</td>
-              <td>
-                <select [(ngModel)]="editForm.role_id" class="up-input up-input--sm">
-                  <option [ngValue]="null">Select…</option>
-                  <option *ngFor="let r of roles" [ngValue]="r.id">{{ r.role_type }}</option>
-                </select>
-              </td>
-              <td>
-                <select *ngIf="editForm.role_id && !isAdminRole(editForm.role_id)" [(ngModel)]="editForm.shop_id" class="up-input up-input--sm">
-                  <option [ngValue]="null">Current outlet</option>
-                  <option *ngFor="let s of shops" [ngValue]="s.id">{{ s.name }}</option>
-                </select>
-                <span *ngIf="!editForm.role_id || isAdminRole(editForm.role_id)" class="up-all-shops">All café outlets</span>
-              </td>
-              <td>
-                <input type="password" [(ngModel)]="editForm.password" placeholder="New password (optional)" class="up-input up-input--sm"/>
-              </td>
-              <td>
-                <div *ngIf="editError" class="up-error up-error--sm">{{ editError }}</div>
-                <button (click)="submitEdit(u)" [disabled]="editLoading" class="up-btn up-btn--save">
-                  {{ editLoading ? '…' : 'Save' }}
-                </button>
-                <button (click)="cancelEdit()" class="up-btn up-btn--cancel">
-                  Cancel
-                </button>
+              <td [attr.colspan]="isSuperAdmin ? 5 : 4">
+                <h2 class="up-card-title">Edit {{ u.email }}</h2>
+                <div class="up-form-grid">
+                  <label class="up-field">
+                    <span class="up-label">Username</span>
+                    <input type="text" [(ngModel)]="editForm.user_name" class="up-input"/>
+                  </label>
+                  <label class="up-field">
+                    <span class="up-label">Role</span>
+                    <select id="edit-role" [(ngModel)]="editForm.role_id" class="up-input">
+                      <option *ngFor="let r of roles" [ngValue]="r.id">{{ r.role_type === 'Admin' ? 'Outlet admin' : r.role_type }}</option>
+                    </select>
+                  </label>
+                  <label *ngIf="isSuperAdmin" class="up-field">
+                    <span class="up-label">Outlet</span>
+                    <select id="edit-outlet" [(ngModel)]="editForm.shop_id" class="up-input">
+                      <option [ngValue]="null" disabled>Select active outlet…</option>
+                      <option *ngFor="let s of shops" [ngValue]="s.id">{{ s.name }}</option>
+                    </select>
+                  </label>
+                  <label class="up-field">
+                    <span class="up-label">New password (optional)</span>
+                    <input type="password" [(ngModel)]="editForm.password" autocomplete="new-password" class="up-input"/>
+                  </label>
+                </div>
+                <p class="up-hint" *ngIf="u.shop_active === false && !editForm.shop_id">
+                  {{ u.shop_name }} is disabled. Choose an active outlet to restore access.
+                </p>
+                <p class="up-hint" *ngIf="editForm.shop_id && editForm.shop_id !== u.shop_id">
+                  Saving will move this user to the selected outlet and sign them out on all devices.
+                </p>
+                <div *ngIf="editError" class="up-error" role="alert">{{ editError }}</div>
+                <div class="up-form-actions">
+                  <button (click)="cancelEdit()" [disabled]="editLoading" class="up-btn up-btn--ghost">Cancel</button>
+                  <button (click)="submitEdit(u)" [disabled]="editLoading" class="up-btn up-btn--success">
+                    {{ editLoading ? 'Saving…' : 'Save changes' }}
+                  </button>
+                </div>
               </td>
             </tr>
 
           </ng-container>
 
-          <tr *ngIf="!users.length">
-            <td colspan="7" class="up-empty">No users found</td>
+          <tr *ngIf="!visibleUsers.length">
+            <td [attr.colspan]="isSuperAdmin ? 5 : 4" class="up-empty">No staff assigned yet.</td>
           </tr>
         </tbody>
       </table>
@@ -190,7 +216,7 @@
 
         <ng-container *ngIf="resetLink">
           <p class="up-modal-text">
-            Send this link to <strong>{{ resetFor.user_name }}</strong> only: whoever opens it can set their password.
+            Send this link only to <strong>{{ resetFor.user_name }}</strong>. Anyone who opens it can set their password.
             It works once, until <strong>{{ resetExpires }}</strong>. Older links for this user stop working.
           </p>
           <div class="up-link-row">
@@ -212,28 +238,28 @@
   <!-- ════════════════════════════════
        TAB: ROLES
        ════════════════════════════════ -->
-  <ng-container *ngIf="activeTab === 'roles'">
+  <ng-container *ngIf="isSuperAdmin && activeTab === 'roles'">
 
     <!-- Create Role Form -->
     <div class="up-card">
-      <h2 class="up-card-title">Create New Role</h2>
+      <h2 class="up-card-title">New café role</h2>
       <div class="up-role-form-row">
         <div class="up-field up-field--grow">
-          <label class="up-label">
-            Role Name <span class="up-required">*</span>
+          <label class="up-label" for="role-name">
+            Role name <span class="up-required">*</span>
           </label>
-          <input type="text" [(ngModel)]="newRoleName"
+          <input type="text" id="role-name" [(ngModel)]="newRoleName"
                  (keyup.enter)="submitCreateRole()"
-                 placeholder="e.g. Manager, Supervisor…"
+                 placeholder="e.g. Supervisor"
                  class="up-input"/>
         </div>
         <button (click)="submitCreateRole()" [disabled]="roleLoading" class="up-btn up-btn--success up-btn--nowrap">
-          {{ roleLoading ? 'Creating…' : '+ Create Role' }}
+          {{ roleLoading ? 'Creating…' : 'Create role' }}
         </button>
       </div>
       <div *ngIf="roleError" class="up-error">{{ roleError }}</div>
       <p class="up-hint">
-        New roles start with the Admin menu. Admin actions remain restricted. Super Admin is reserved for the platform owner.
+        All outlets in this café can use these roles. New roles start with the Admin menu. Only admins can perform admin actions.
       </p>
     </div>
 
@@ -241,11 +267,11 @@
     <div *ngIf="rolesLoading" class="up-loading">Loading…</div>
 
     <div *ngIf="!rolesLoading" class="up-table-wrap">
-      <table class="up-table up-table--roles">
+      <table class="up-table up-table--roles ui-stack">
         <thead>
           <tr>
             <th>#</th>
-            <th>Role Name</th>
+            <th>Role name</th>
             <th>Type</th>
             <th>Created</th>
             <th>Users</th>
@@ -253,25 +279,25 @@
         </thead>
         <tbody>
           <tr *ngIf="owner as account" class="up-row">
-            <td class="up-muted">—</td>
-            <td class="up-strong">Super Admin</td>
-            <td><span class="up-role-badge up-role-badge--owner">Protected owner</span></td>
-            <td class="up-muted">{{ fmtDate(account.created_at) }}</td>
-            <td class="up-text">1 user</td>
+            <td class="up-muted cell-wide-only">—</td>
+            <td class="up-strong cell-main">Super Admin</td>
+            <td class="cell-end"><span class="up-role-badge up-role-badge--owner">Protected owner</span></td>
+            <td class="up-muted" data-label="Created">{{ fmtDate(account.created_at) }}</td>
+            <td class="up-text" data-label="Users">1 user</td>
           </tr>
           <tr *ngFor="let r of roles" class="up-row">
-            <td class="up-muted">{{ r.id }}</td>
-            <td class="up-strong">{{ r.role_type }}</td>
-            <td>
+            <td class="up-muted cell-wide-only">{{ r.id }}</td>
+            <td class="up-strong cell-main">{{ r.role_type }}</td>
+            <td class="cell-end">
               <span class="up-role-badge"
                     [class.up-role-badge--admin]="r.role_type==='Admin'"
                     [class.up-role-badge--manager]="r.role_type==='Manager'"
                     [class.up-role-badge--default]="r.role_type!=='Admin' && r.role_type!=='Manager'">
-                {{ r.role_type==='Admin' ? 'System Admin' : r.role_type==='User' ? 'Cashier (default)' : r.role_type }}
+                {{ r.role_type==='Admin' ? 'Outlet admin' : r.role_type==='User' ? 'Cashier (default)' : r.role_type }}
               </span>
             </td>
-            <td class="up-muted">{{ fmtDate(r.created_at) }}</td>
-            <td class="up-text">
+            <td class="up-muted" data-label="Created">{{ fmtDate(r.created_at) }}</td>
+            <td class="up-text" data-label="Users">
               {{ usersInRole(r.id) }}
             </td>
           </tr>

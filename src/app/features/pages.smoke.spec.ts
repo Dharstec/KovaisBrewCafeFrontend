@@ -282,7 +282,18 @@ describe('Pages render with realistic data', () => {
     expect(filename).toBe(`river-café-west-market-daily-sales-${f.componentInstance.todayStr}.csv`);
   });
 
-  it('settings show printer, receipt and password tabs', async () => {
+  it('outlet admins can set up the device but cannot edit the outlet profile', async () => {
+    localStorage.setItem('user', JSON.stringify({ role_type: 'Admin', shop_id: 1 }));
+    const { f, el, c } = await render(SettingsPage);
+    f.ngZone!.run(() => c.setTab('receipt'));
+    await settle(f);
+    expect(c.tab).toBe('printer');
+    expect(el.textContent).not.toContain('Receipt details');
+    expect(el.textContent).toContain('How this device prints');
+  });
+
+  it('Super Admin settings show printer, receipt and password tabs', async () => {
+    localStorage.setItem('user', JSON.stringify({ role_type: 'Admin', is_super_admin: true, shop_id: null }));
     const { f, el, c } = await render(SettingsPage);
     expect(el.textContent).toContain('How this device prints');
     c.setMethod('rawbt');

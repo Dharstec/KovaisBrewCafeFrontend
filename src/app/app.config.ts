@@ -39,6 +39,16 @@ export const sessionInterceptor: HttpInterceptorFn = (req, next) => {
             if (error.status === 401 && !req.url.endsWith('/login')) {
                 auth.logout();
                 router.navigate(['/login']);
+            } else if (error.status === 403 && error.error?.code === 'SHOP_UNAVAILABLE') {
+                if (auth.isSuperAdmin()) {
+                    auth.setOutletUnavailable(true);
+                    auth.notifyShopsChanged();
+                    router.navigate(['/cafes']);
+                } else {
+                    // An older client may still have the former café-wide selection.
+                    auth.logout();
+                    router.navigate(['/login']);
+                }
             }
             return throwError(() => error);
         })

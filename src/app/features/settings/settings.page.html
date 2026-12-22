@@ -3,13 +3,13 @@
   <div class="ui-page-head">
     <div>
       <h1>Settings</h1>
-      <p>Printer settings are kept on this device. Receipt details apply to every till in the shop.</p>
+      <p>Printer settings are kept on this device.<span *ngIf="canEditOutlet"> Receipt details apply to every till in the outlet.</span></p>
     </div>
   </div>
 
   <div class="ui-tabs">
     <button [class.active]="tab === 'printer'" (click)="setTab('printer')">Printer</button>
-    <button *ngIf="isAdmin" [class.active]="tab === 'receipt'" (click)="setTab('receipt')">Receipt details</button>
+    <button *ngIf="canEditOutlet" [class.active]="tab === 'receipt'" (click)="setTab('receipt')">Receipt details</button>
     <button [class.active]="tab === 'account'" (click)="setTab('account')">Password</button>
   </div>
 
@@ -267,7 +267,7 @@
   </ng-container>
 
   <!-- ══════════════════ RECEIPT DETAILS (admin) ══════════════════ -->
-  <ng-container *ngIf="tab === 'receipt' && isAdmin">
+  <ng-container *ngIf="tab === 'receipt' && canEditOutlet">
     <div class="ui-error" *ngIf="shopError && !shop">{{ shopError }} <button class="btn btn-ghost btn-sm" (click)="loadShop()">Retry</button></div>
     <div class="ui-empty" *ngIf="shopLoading">Loading…</div>
 
@@ -339,7 +339,7 @@
   <ng-container *ngIf="tab === 'account'">
     <form class="ui-card account" (ngSubmit)="changePassword()">
       <h2>Change your password</h2>
-      <p>Signed in as <b>{{ user?.user_name }}</b> ({{ isAdmin && user?.is_super_admin ? 'Super Admin' : user?.role_type }}). Changing the password signs you out on every other device.</p>
+      <p>Signed in as <b>{{ user?.user_name }}</b> ({{ isSuperAdmin ? 'Super Admin' : user?.role_type === 'Admin' ? 'Outlet admin' : user?.role_type }}). Changing the password signs you out on every other device.</p>
 
       <div class="ui-field">
         <label class="ui-label" for="pw-cur">Current password</label>
@@ -363,7 +363,7 @@
         <button class="btn btn-primary" type="submit" [disabled]="!canChangePassword">{{ passwordSaving ? 'Saving…' : 'Change password' }}</button>
       </div>
       <p class="ui-hint" *ngIf="user?.is_super_admin">Your account is protected. Only you can change this password here.</p>
-      <p class="ui-hint" *ngIf="!user?.is_super_admin">Forgot your password? Ask an admin for a reset link from Users &amp; roles.</p>
+      <p class="ui-hint" *ngIf="!isSuperAdmin">Forgot your password? Ask the {{ user?.role_type === 'Admin' ? 'Super Admin' : 'outlet admin' }} for a reset link.</p>
     </form>
   </ng-container>
 </div>

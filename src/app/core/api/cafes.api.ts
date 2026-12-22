@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 
-export interface Outlet { id: number; name: string; code: string; }
+export interface Outlet { id: number; name: string; code: string; is_active: boolean; }
 export interface Cafe {
   id: number;
   name: string;
@@ -51,5 +51,9 @@ export class CafesApi {
 
   addOutlet(id: number, data: OutletDetails) {
     return this.http.post<Result<Outlet>>(`${this.base}/${id}/shops`, data);
+  }
+
+  setOutletAccess(cafeId: number, shopId: number, enabled: boolean) {
+    return this.http.patch<Result<Outlet>>(`${this.base}/${cafeId}/shops/${shopId}`, { is_active: enabled });
   }
 }

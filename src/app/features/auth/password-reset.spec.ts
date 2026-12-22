@@ -151,19 +151,19 @@ describe('Password reset pages', () => {
 
   it('users page: an admin makes a reset link to copy or share', async () => {
     localStorage.setItem('token', 'test');
-    localStorage.setItem('user', JSON.stringify({ id: 1, user_name: 'Admin', role_type: 'Admin', shop_id: null }));
+    localStorage.setItem('user', JSON.stringify({ id: 1, user_name: 'Admin', role_type: 'Admin', shop_id: 1 }));
     const { f, el, c } = render(UsersPage);
     http.expectOne(r => apiPath(r.url) === '/users').flush({ status: 'success', data: [
       { id: 1, user_name: 'Admin', email: 'admin@test.local', role_id: 2, role_type: 'Admin', shop_id: null, created_at: '2026-12-01' },
       { id: 2, user_name: 'cashier', email: 'cashier@test.local', role_id: 1, role_type: 'User', shop_id: 1, shop_name: 'Shop 1', created_at: '2026-12-01' },
     ] });
-    http.expectOne(r => apiPath(r.url) === '/shops').flush({ status: 'success', data: [{ id: 1, name: 'Shop 1' }] });
+    http.expectOne(r => apiPath(r.url) === '/shops').flush({ status: 'success', data: [{ id: 1, name: 'Shop 1', is_active: true }] });
     http.expectOne(r => apiPath(r.url) === '/roles').flush({ status: 'success', data: [{ id: 1, role_type: 'User' }, { id: 2, role_type: 'Admin' }] });
     f.detectChanges();
 
     const buttons = Array.from(el.querySelectorAll('button')).filter(b => b.textContent?.trim() === 'Reset link');
-    expect(buttons.length).toBe(2);
-    buttons[1].click();
+    expect(buttons.length).toBe(1);
+    buttons[0].click();
     const made = http.expectOne(r => r.method === 'POST' && apiPath(r.url) === '/users/2/reset-link');
     made.flush({ status: 'success', data: { token: TOKEN, expires_at: '2026-12-21T10:00:00Z', user_name: 'cashier' } });
     f.detectChanges();

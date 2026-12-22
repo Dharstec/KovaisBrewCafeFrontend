@@ -50,7 +50,7 @@ describe('Unfinished orders at a shared till', () => {
         ]),
         provideHttpClient(), provideHttpClientTesting(),
         { provide: AuthApi, useValue: {
-          isLoggedIn: () => loggedIn, isAdmin: () => true, isManagerOrAdmin: () => true
+          isLoggedIn: () => loggedIn, isAdmin: () => true, isSuperAdmin: () => false, isManagerOrAdmin: () => true
         } },
         { provide: ReceiptPrintService, useValue: { enabled: false, autoPrint: false } }
       ]

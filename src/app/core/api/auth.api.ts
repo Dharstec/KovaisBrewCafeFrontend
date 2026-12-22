@@ -1,6 +1,7 @@
 import { Injectable, inject, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
+import { Subject } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 /** What a signed-in session keeps in localStorage. Signing out removes only
@@ -25,7 +26,7 @@ export interface LoginResponse {
     is_super_admin?: boolean;
     cafe_id?: number;
     cafe_name?: string;
-    default_shop_id?: number;
+    default_shop_id?: number | null;
     user_name: string;
     email: string;
     role_type: string;
@@ -40,6 +41,21 @@ export class AuthApi {
   private platformId = inject(PLATFORM_ID);
   private http = inject(HttpClient);
   private tabSnapshot = sessionContext();
+  private readonly shopChanges = new Subject<void>();
+  readonly shopsChanged = this.shopChanges.asObservable();
+  private outletUnavailable = false;
+
+  notifyShopsChanged() { this.shopChanges.next(); }
+
+  // Never auto-switch a till with an open order when its outlet is disabled.
+  setOutletUnavailable(unavailable: boolean) {
+    this.outletUnavailable = unavailable;
+    if (unavailable && typeof localStorage !== 'undefined') localStorage.removeItem('kb_receipt_shop_v1');
+  }
+
+  hasOutlet(): boolean {
+    return !this.outletUnavailable && this.getCurrentShopId() > 0;
+  }
 
   isCurrentSession(expected = this.tabSnapshot): boolean {
     const actual = sessionContext();
@@ -91,7 +107,8 @@ export class AuthApi {
     if (isPlatformBrowser(this.platformId)) {
       localStorage.setItem('token', data.accessToken);
       localStorage.setItem('user', JSON.stringify(data.user_data));
-      const shopId = data.user_data.shop_id ?? data.user_data.default_shop_id ?? 1;
+      const shopId = data.user_data.shop_id ?? data.user_data.default_shop_id ?? 0;
+      this.outletUnavailable = false;
       localStorage.removeItem('kb_receipt_shop_v1');
       localStorage.setItem('shop_id', String(shopId));
       this.tabSnapshot = sessionContext();
@@ -107,16 +124,18 @@ export class AuthApi {
   }
 
   getCurrentShopId(): number {
-    if (!isPlatformBrowser(this.platformId)) return 1;
+    if (!isPlatformBrowser(this.platformId)) return 0;
     const user = this.getUser();
     if (user?.shop_id) return Number(user.shop_id);
     const stored = localStorage.getItem('shop_id');
-    return stored ? Number(stored) : (user?.default_shop_id || 1);
+    return stored ? Number(stored) : (user?.default_shop_id || 0);
   }
 
   setCurrentShopId(shopId: number, cafe?: { id: number; name: string }) {
-    if (isPlatformBrowser(this.platformId)) {
-      if (cafe && this.isSuperAdmin()) {
+    if (isPlatformBrowser(this.platformId) && this.isSuperAdmin() && this.isCurrentSession() &&
+        Number.isSafeInteger(shopId) && shopId > 0) {
+      this.outletUnavailable = false;
+      if (cafe) {
         localStorage.setItem('user', JSON.stringify({ ...this.getUser(), cafe_id: cafe.id, cafe_name: cafe.name }));
       }
       localStorage.removeItem('kb_receipt_shop_v1');

@@ -4,6 +4,12 @@ The Windows and Mac apps bundle the same Angular production files as the website
 
 ## Getting started
 
+Version 1.0.2 needs the corresponding outlet access update on the server.
+Only the Super Admin can switch outlets. Use **Cafés → Outlets** to add or
+disable an outlet, edit receipt details, or open **Users** and assign its
+administrator. Each outlet admin can add and manage staff in their own
+outlet through **Outlet staff**. Disabled outlets keep their records.
+
 1. On the Dell, run the Windows x64 installer and open **Kovais Brew POS** from Start. The older Chrome shortcut opens the website.
 2. Sign in with your café account and check the shop name. In the account menu, choose **Navigation** or **Appearance**. Use the button next to the page title to collapse the sidebar.
 3. With the installed AT POS printer powered on over USB, select **Settings → Printer → Use AT POS USB**. This saves one copy on 58 mm paper with zero additional feed. Setup and the on-screen preview use no paper.

@@ -1,14 +1,18 @@
 import { inject } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRouteSnapshot, Router } from '@angular/router';
 import { AuthApi } from './api/auth.api';
 
 
 /* ---------- AUTH GUARD ---------- */
-export function authGuard() {
+export function authGuard(route: ActivatedRouteSnapshot) {
   const auth = inject(AuthApi);
   const router = inject(Router);
 
   if (auth.isLoggedIn()) {
+    if (auth.isSuperAdmin() && !auth.hasOutlet() &&
+        !['cafes', 'settings'].includes(route.routeConfig?.path || '')) {
+      return router.parseUrl('/cafes');
+    }
     return true;
   }
 

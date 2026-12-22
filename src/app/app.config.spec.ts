@@ -40,6 +40,32 @@ describe('Account and café changes at a shared till', () => {
 
   afterEach(() => http.verify());
 
+  it('keeps an outlet admin in the assigned outlet even when asked to switch', () => {
+    auth.saveSession({ accessToken: 'staff', user_data: { ...user, is_super_admin: false, shop_id: 8 } });
+    auth.setCurrentShopId(11, { id: 4, name: 'Hill Café' });
+    expect(auth.getCurrentShopId()).toBe(8);
+    expect(localStorage.getItem('shop_id')).toBe('8');
+    expect(auth.getUser().cafe_id).toBe(2);
+  });
+
+  it('starts an owner without an active outlet on the platform without defaulting to shop 1', () => {
+    auth.saveSession({ accessToken: 'platform', user_data: { ...user, default_shop_id: null } });
+    expect(auth.hasOutlet()).toBeFalse();
+    auth.setCurrentShopId(12, { id: 3, name: 'River Café' });
+    expect(auth.hasOutlet()).toBeTrue();
+    expect(auth.getCurrentShopId()).toBe(12);
+  });
+
+  it('keeps the owner signed in and returns to Cafés after an outlet is disabled elsewhere', async () => {
+    const navigate = spyOn(TestBed.inject(Router), 'navigate');
+    const read = firstValueFrom(client.get(url));
+    http.expectOne(url).flush({code: 'SHOP_UNAVAILABLE'}, { status: 403, statusText: 'Forbidden' });
+    await expectAsync(read).toBeRejected();
+    expect(navigate).toHaveBeenCalledWith(['/cafes']);
+    expect(auth.hasOutlet()).toBeFalse();
+    expect(auth.isLoggedIn()).toBeTrue();
+  });
+
   it('blocks a stale tab before its storage event arrives', async () => {
     localStorage.setItem('shop_id', '9');
     await expectAsync(firstValueFrom(client.post(url, {}))).toBeRejectedWithError(/shop changed/);

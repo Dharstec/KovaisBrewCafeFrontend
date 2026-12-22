@@ -46,28 +46,82 @@
       } @else {
         <table>
           <thead><tr>
-            <th>Café &amp; administrator</th><th>Access</th><th>Plan &amp; expiry</th>
-            <th>Team</th><th>Lifetime sales</th><th><span class="visually-hidden">Actions</span></th>
+            <th>Café &amp; first admin</th><th>Subscription</th><th>Plan &amp; expiry</th>
+            <th>Outlets &amp; users</th><th>Lifetime sales</th><th><span class="visually-hidden">Actions</span></th>
           </tr></thead>
           <tbody>
             @for (c of visible; track c.id) {
-              <tr>
+              <tr [class.expanded]="expandedId === c.id">
                 <td class="business">
                   <div class="identity">
                     <div class="initial" aria-hidden="true">{{ c.name[0] | uppercase }}</div>
-                    <div><strong>{{ c.name }}</strong><small>{{ c.admin_email || 'No café admin' }}</small></div>
+                    <div><strong>{{ c.name }}</strong><small>{{ c.admin_email || 'No outlet admin' }}</small></div>
                   </div>
                 </td>
                 <td class="state"><span class="badge" [attr.data-state]="state(c)">{{ state(c) }}</span></td>
                 <td data-label="Plan"><div>{{ c.plan }}<small>{{ c.expires_on ? (c.expires_on | date:'d MMM y') : 'No expiry' }}</small></div></td>
-                <td data-label="Team"><div>{{ c.shops.length }} {{ c.shops.length === 1 ? 'outlet' : 'outlets' }}
+                <td data-label="Outlets &amp; users"><div>{{ enabledCount(c) }} of {{ c.shops.length }} enabled
                   <small>{{ c.user_count }} {{ c.user_count === 1 ? 'user' : 'users' }}</small></div></td>
                 <td data-label="Lifetime sales"><div><strong>{{ money.format(c.sales) }}</strong>
                   <small>{{ c.bill_count | number }} {{ c.bill_count === 1 ? 'bill' : 'bills' }}</small></div></td>
-                <td class="manage"><button (click)="show('manage', c)" [attr.aria-label]="'Manage ' + c.name">Manage
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+                <td class="manage">
+                  <div class="actions">
+                    <button type="button" (click)="show('manage', c)" [attr.aria-label]="'Manage ' + c.name">Manage</button>
+                    <button type="button" class="outlet-toggle" (click)="expandedId = expandedId === c.id ? undefined : c.id"
+                            [attr.aria-label]="'Outlets for ' + c.name" [attr.aria-expanded]="expandedId === c.id"
+                            [attr.aria-controls]="expandedId === c.id ? 'outlets-' + c.id : null">
+                      Outlets
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                  </div>
                 </td>
               </tr>
+              @if (expandedId === c.id) {
+                <tr class="outlets">
+                  <td colspan="6">
+                    <section [id]="'outlets-' + c.id" [attr.aria-labelledby]="'outlets-title-' + c.id">
+                      <div class="outlet-head">
+                        <h2 [id]="'outlets-title-' + c.id">Outlets <span>· {{ c.name }}</span></h2>
+                        <button type="button" class="primary" (click)="show('outlet', c)">
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                          Add outlet
+                        </button>
+                      </div>
+                      @if (!c.is_active || c.expired) {
+                        <p class="notice">Staff access is paused for the whole café. Review its subscription in Manage.</p>
+                      }
+                      <ul>
+                        @for (shop of c.shops; track shop.id) {
+                          <li class="outlet">
+                            <div class="outlet-info">
+                              <div>
+                                <strong>{{ shop.name }}</strong>
+                                <small>{{ shop.code }}{{ shop.is_active && shop.id === currentShopId ? ' · Current outlet' : '' }}</small>
+                              </div>
+                              <span class="badge" [attr.data-state]="shop.is_active ? 'Enabled' : 'Disabled'">
+                                {{ shop.is_active ? 'Enabled' : 'Disabled' }}
+                              </span>
+                            </div>
+                            <div class="actions" role="group" [attr.aria-label]="shop.name + ' ' + shop.code">
+                              @if (shop.is_active) {
+                                <button type="button" (click)="enter(c, shop.id, 'users')">Users</button>
+                                <button type="button" (click)="enter(c, shop.id, 'settings')">Details</button>
+                                <button type="button" (click)="enter(c, shop.id, 'billing')">Open POS</button>
+                              }
+                              <button type="button" class="change-access" [class.danger]="shop.is_active"
+                                      (click)="show('outletAccess', c, shop.id)">
+                                {{ shop.is_active ? 'Disable' : 'Enable' }}
+                              </button>
+                            </div>
+                          </li>
+                        } @empty {
+                          <li>No outlets yet. Add an outlet to start assigning users.</li>
+                        }
+                      </ul>
+                    </section>
+                  </td>
+                </tr>
+              }
             }
           </tbody>
         </table>
@@ -81,15 +135,14 @@
     <div class="dialog-title">
       <div>
         <p class="eyebrow">{{ mode === 'create' ? 'New customer' : selected?.name }}</p>
-        <h2 id="cafe-title">{{ mode === 'create' ? 'Add café' : mode === 'outlet' ? 'Add outlet' :
-          mode === 'manage' ? 'Manage café' : selected?.is_active ? 'Suspend access?' : 'Restore access?' }}</h2>
+        <h2 id="cafe-title">{{ dialogTitle }}</h2>
       </div>
       <button type="button" class="close" [disabled]="saving" (click)="close()" aria-label="Close">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
       </button>
     </div>
     <fieldset [disabled]="saving">
-      @if (mode !== 'access') {
+      @if (mode !== 'access' && mode !== 'outletAccess') {
         <label>{{ mode === 'outlet' ? 'Outlet name' : 'Café name' }}
           <input name="name" [(ngModel)]="form.name" maxlength="150" required autofocus>
         </label>
@@ -110,7 +163,9 @@
           <input type="password" name="password" [(ngModel)]="form.password" minlength="8" maxlength="72"
                  required autocomplete="new-password" placeholder="At least 8 characters">
         </label>
-        <p class="hint">Share the login privately. This admin can manage only this café and its outlets.</p>
+        <p class="hint">This admin can manage staff only at the first outlet. Share the login privately.</p>
+      } @else if (mode === 'outlet') {
+        <p class="hint">After creating this outlet, choose Users to add its administrator and staff.</p>
       }
       @if (mode === 'create' || mode === 'manage') {
         <h3>Subscription</h3>
@@ -123,16 +178,6 @@
       }
       @if (selected; as c) {
         @if (mode === 'manage') {
-          <div class="outlet-head">
-            <h3>Outlets</h3><button type="button" class="link" (click)="show('outlet', c)">+ Add outlet</button>
-          </div>
-          @for (shop of c.shops; track shop.id) {
-            <div class="outlet">
-              <strong>{{ shop.name }}</strong>
-              <button type="button" (click)="enter(c,shop.id,'users')">Users</button>
-              <button type="button" (click)="enter(c,shop.id,'billing')">Open POS</button>
-            </div>
-          }
           <div class="access">
             <span class="badge" [attr.data-state]="state(c)">{{ state(c) }}</span>
             <button type="button" class="link" [class.danger]="c.is_active" (click)="show('access',c)">
@@ -142,17 +187,29 @@
         } @else if (mode === 'access') {
           <p>{{ c.is_active ? 'All staff will be signed out of every outlet. Bills and records will be kept.' :
             c.expired ? 'This plan has expired. You will also need to extend the expiry date before staff can sign in.' :
-            'Staff will be able to sign in to this café again.' }}</p>
+            'Staff can sign in again at enabled outlets. Disabled outlets will stay disabled.' }}</p>
+        } @else if (mode === 'outletAccess' && selectedOutlet) {
+          <div class="target"><strong>{{ selectedOutlet.name }}</strong><small>{{ selectedOutlet.code }}</small></div>
+          @if (selectedOutlet.is_active) {
+            <p>Staff at this outlet will be signed out. Billing will stop here. Users, bills and sales history will be kept.</p>
+            @if (enabledCount(c) === 1) {
+              <p class="notice">This is the last enabled outlet. No staff can sign in to this café until an outlet is enabled.</p>
+            }
+          } @else {
+            <p>Users assigned to this outlet will need to sign in again. Other outlets will keep their current settings.</p>
+            @if (!c.is_active || c.expired) {
+              <p class="notice">Staff access will stay paused until the café subscription is active.</p>
+            }
+          }
         }
       }
     </fieldset>
     @if (formError) { <p role="alert">{{ formError }}</p> }
     <footer>
-      <button type="button" (click)="close()" [disabled]="saving">Cancel</button>
-      <button type="submit" [class.destructive]="mode === 'access' && selected?.is_active"
+      <button type="button" class="cancel" (click)="close()" [disabled]="saving">Cancel</button>
+      <button type="submit" [class.destructive]="(mode === 'access' && selected?.is_active) || selectedOutlet?.is_active"
               class="primary" [disabled]="saving || details.invalid">
-        {{ saving ? 'Saving…' : mode === 'create' ? 'Create café' : mode === 'outlet' ? 'Create outlet' :
-           mode === 'manage' ? 'Save changes' : selected?.is_active ? 'Suspend café' : 'Restore café' }}
+        {{ saving ? 'Saving…' : actionLabel }}
       </button>
     </footer>
   </form>

@@ -4,9 +4,30 @@ import { FormsModule } from '@angular/forms';
 import { AuthApi } from '../../core/api/auth.api';
 import { desktop } from '../../core/desktop';
 import { UsersApi } from '../../core/api/users.api';
+import { apiErrorMessage } from '../../core/api/api-error';
 import { ToastService } from '../../core/services/toast.service';
 
 type Tab = 'users' | 'roles';
+interface Outlet {
+  id: number;
+  cafe_id: number;
+  cafe_name: string;
+  name: string;
+  is_active: boolean;
+}
+interface Role { id: number; role_type: string; created_at: string; }
+interface Staff {
+  id: number;
+  user_name: string;
+  email: string;
+  role_id: number;
+  role_type: string;
+  shop_id: number | null;
+  shop_name: string | null;
+  shop_active: boolean | null;
+  is_super_admin: boolean;
+  created_at: string;
+}
 
 @Component({
   standalone: true,
@@ -23,14 +44,27 @@ export class UsersPage implements OnInit {
   activeTab: Tab = 'users';
   readonly currentUserId = this.authApi.getUser()?.id ?? this.authApi.getUser()?.user_id;
   readonly isSuperAdmin = this.authApi.isSuperAdmin();
+  readonly currentShopId = this.authApi.getCurrentShopId();
+  // This filters the directory only. It never changes the outlet used for billing.
+  outletFilter: number | null = this.currentShopId;
   revokingId: number | null = null;
 
   get owner() { return this.users.find(u => u.is_super_admin); }
+  get currentShop() { return this.shops.find(s => s.id === this.currentShopId); }
+  get visibleUsers() {
+    if (!this.isSuperAdmin || this.outletFilter === null) return this.users;
+    return this.users.filter(u => u.is_super_admin || u.shop_id === this.outletFilter);
+  }
+  get hasOtherOutlets() {
+    return this.shops.length > 1 || this.users.some(u => !u.is_super_admin && u.shop_id !== this.currentShopId);
+  }
 
   /* ── Users ── */
-  users: any[]    = [];
+  users: Staff[]  = [];
   usersLoading    = false;
-  shops: any[]    = [];
+  usersError      = '';
+  shops: Outlet[] = [];
+  shopsError      = '';
 
   showCreateForm  = false;
   createForm = { user_name: '', email: '', password: '', role_id: null as number | null, shop_id: null as number | null };
@@ -43,7 +77,7 @@ export class UsersPage implements OnInit {
   editError       = '';
 
   /* ── Reset link, shared with the user (e.g. on WhatsApp) ── */
-  resetFor: any   = null;   // the user the dialog is about
+  resetFor: Staff | null = null;
   resetLink       = '';
   resetExpires    = '';
   resetLoading    = false;
@@ -51,8 +85,9 @@ export class UsersPage implements OnInit {
   canShare        = typeof navigator !== 'undefined' && typeof (navigator as any).share === 'function';
 
   /* ── Roles ── */
-  roles: any[]    = [];
+  roles: Role[]   = [];
   rolesLoading    = false;
+  rolesError      = '';
   newRoleName     = '';
   roleLoading     = false;
   roleError       = '';
@@ -63,63 +98,88 @@ export class UsersPage implements OnInit {
     this.loadRoles();
   }
 
-  setTab(t: Tab) { this.activeTab = t; }
+  setTab(t: Tab) {
+    if (t === 'roles' && !this.isSuperAdmin) return;
+    this.activeTab = t;
+  }
+
+  private canManage(u: Staff) {
+    return !u.is_super_admin && u.id !== this.currentUserId &&
+      (this.isSuperAdmin || (u.shop_id === this.currentShopId && u.role_type !== 'Admin'));
+  }
 
   /* ══ USERS ══════════════════════════════════════════════ */
   loadUsers() {
     this.usersLoading = true;
+    this.usersError = '';
     this.usersApi.getUsers().subscribe({
-      next: res => { this.users = res.data || []; this.usersLoading = false; },
-      error: () => { this.usersLoading = false; this.toast.error('Failed to load users'); }
-    });
-  }
-
-  loadShops() {
-    this.authApi.getShops().subscribe({
       next: res => {
-        const shops = res.data || [];
-        const selected = shops.find((s: any) => s.id === this.authApi.getCurrentShopId());
-        this.shops = shops.filter((s: any) => s.cafe_id === selected?.cafe_id);
+        const rows: Staff[] = res.data || [];
+        this.users = this.isSuperAdmin ? rows : rows.filter(u => this.canManage(u));
+        this.usersLoading = false;
+      },
+      error: err => {
+        this.usersLoading = false;
+        this.usersError = apiErrorMessage(err, 'Could not load staff.');
       }
     });
   }
 
-  roleLabel(id: number | null): string {
-    return this.roles.find(r => r.id === id)?.role_type || '—';
+  loadShops() {
+    this.shopsError = '';
+    this.authApi.getShops().subscribe({
+      next: res => {
+        const shops: Outlet[] = res.data || [];
+        const selected = shops.find(s => s.id === this.currentShopId && s.is_active);
+        if (!selected) {
+          this.shops = [];
+          this.shopsError = 'This outlet is unavailable. Choose an active outlet or sign in again.';
+          return;
+        }
+        this.shops = this.isSuperAdmin
+          ? shops.filter(s => s.is_active && s.cafe_id === selected.cafe_id)
+          : [selected];
+      },
+      error: err => { this.shopsError = apiErrorMessage(err, 'Could not load outlets.'); }
+    });
   }
 
-  isAdminRole(role_id: number | null): boolean {
-    return this.roles.find(r => r.id === Number(role_id))?.role_type === 'Admin';
+  private assignmentError(form: { role_id: number | null; shop_id: number | null }) {
+    if (!this.roles.some(r => r.id === form.role_id)) return 'Select an available role.';
+    if (!this.shops.some(s => s.id === form.shop_id)) return 'Select an active outlet.';
+    return '';
   }
 
   toggleCreate() {
+    if (this.createLoading || this.editingUserId !== null) return;
     this.showCreateForm = !this.showCreateForm;
     this.createError = '';
-    this.createForm = { user_name: '', email: '', password: '', role_id: null, shop_id: null };
+    this.createForm = { user_name: '', email: '', password: '', role_id: null, shop_id: this.outletFilter ?? this.currentShopId };
   }
 
   submitCreate() {
+    if (this.createLoading || !this.showCreateForm) return;
     if (!this.createForm.user_name.trim())   { this.createError = 'Username required'; return; }
     if (!this.createForm.email.trim())        { this.createError = 'Email required'; return; }
     if (!this.createForm.password.trim())     { this.createError = 'Password required'; return; }
-    if (!this.createForm.role_id)             { this.createError = 'Select a role'; return; }
+    this.createError = this.assignmentError(this.createForm);
+    if (this.createError) return;
 
     this.createLoading = true;
-    this.createError   = '';
-    const payload: any = {
+    const payload = {
       user_name: this.createForm.user_name.trim(),
       email:     this.createForm.email.trim(),
       password:  this.createForm.password,
-      role_id:   Number(this.createForm.role_id)
+      role_id:   Number(this.createForm.role_id),
+      shop_id:   Number(this.createForm.shop_id)
     };
-    if (!this.isAdminRole(this.createForm.role_id) && this.createForm.shop_id) {
-      payload.shop_id = Number(this.createForm.shop_id);
-    }
 
     this.usersApi.createUser(payload).subscribe({
       next: () => {
         this.createLoading = false;
         this.showCreateForm = false;
+        this.createForm.password = '';
+        if (this.outletFilter !== null) this.outletFilter = payload.shop_id;
         this.toast.success('User created');
         this.loadUsers();
       },
@@ -130,8 +190,8 @@ export class UsersPage implements OnInit {
     });
   }
 
-  revokeSessions(u: any) {
-    if (!this.isSuperAdmin || u.is_super_admin || u.id === this.currentUserId || this.revokingId !== null) return;
+  revokeSessions(u: Staff) {
+    if (!this.isSuperAdmin || !this.canManage(u) || this.revokingId !== null) return;
     if (!confirm(`Sign ${u.user_name} out on every device? They will need to sign in again. Unfinished work may be lost.`)) return;
     this.revokingId = u.id;
     this.usersApi.revokeSessions(u.id).subscribe({
@@ -146,38 +206,42 @@ export class UsersPage implements OnInit {
     });
   }
 
-  startEdit(u: any) {
+  startEdit(u: Staff) {
+    if (!this.canManage(u) || this.showCreateForm || this.editingUserId !== null) return;
     this.editingUserId = u.id;
     this.editForm = {
       user_name: u.user_name || '',
       role_id:   u.role_id   || null,
-      shop_id:   u.shop_id   || null,
+      shop_id:   this.shops.some(s => s.id === u.shop_id) ? u.shop_id : null,
       password:  ''
     };
     this.editError = '';
   }
 
-  cancelEdit() { this.editingUserId = null; }
+  cancelEdit() {
+    this.editingUserId = null;
+    this.editForm.password = '';
+  }
 
-  submitEdit(u: any) {
+  submitEdit(u: Staff) {
+    if (this.editLoading || !this.canManage(u) || this.editingUserId !== u.id) return;
     if (!this.editForm.user_name.trim()) { this.editError = 'Username required'; return; }
-    if (!this.editForm.role_id)          { this.editError = 'Select a role'; return; }
+    this.editError = this.assignmentError(this.editForm);
+    if (this.editError) return;
 
     this.editLoading = true;
-    this.editError   = '';
-    const payload: any = {
+    const payload = {
       user_name: this.editForm.user_name.trim(),
       role_id:   Number(this.editForm.role_id),
-      shop_id:   this.isAdminRole(this.editForm.role_id) ? null : (this.editForm.shop_id ? Number(this.editForm.shop_id) : this.authApi.getCurrentShopId())
+      shop_id:   Number(this.editForm.shop_id),
+      ...(this.editForm.password ? { password: this.editForm.password } : {})
     };
-    if (this.editForm.password.trim()) {
-      payload.password = this.editForm.password.trim();
-    }
 
     this.usersApi.updateUser(u.id, payload).subscribe({
       next: () => {
         this.editLoading = false;
-        this.editingUserId = null;
+        this.cancelEdit();
+        if (this.outletFilter !== null) this.outletFilter = payload.shop_id;
         this.toast.success('User updated');
         this.loadUsers();
       },
@@ -188,7 +252,8 @@ export class UsersPage implements OnInit {
     });
   }
 
-  deleteUser(u: any) {
+  deleteUser(u: Staff) {
+    if (!this.canManage(u)) return;
     if (!confirm(`Delete user "${u.user_name}"?\nThis cannot be undone.`)) return;
     this.usersApi.deleteUser(u.id).subscribe({
       next: () => {
@@ -200,13 +265,15 @@ export class UsersPage implements OnInit {
   }
 
   /* ══ RESET LINK ═════════════════════════════════════════ */
-  makeResetLink(u: any) {
+  makeResetLink(u: Staff) {
+    if (!this.canManage(u)) return;
     this.resetFor     = u;
     this.resetLink    = '';
     this.resetError   = '';
     this.resetLoading = true;
     this.usersApi.createResetLink(u.id).subscribe({
       next: res => {
+        if (this.resetFor !== u) return;
         this.resetLoading = false;
         const base = desktop ? 'https://kovaisbrewcafe.com' : window.location.origin;
         this.resetLink    = `${base}/reset-password?token=${encodeURIComponent(res.data.token)}`;
@@ -215,6 +282,7 @@ export class UsersPage implements OnInit {
         });
       },
       error: err => {
+        if (this.resetFor !== u) return;
         this.resetLoading = false;
         this.resetError   = err.error?.message || 'Could not make a reset link';
       }
@@ -251,13 +319,22 @@ export class UsersPage implements OnInit {
   /* ══ ROLES ══════════════════════════════════════════════ */
   loadRoles() {
     this.rolesLoading = true;
+    this.rolesError = '';
     this.usersApi.getRoles().subscribe({
-      next: res => { this.roles = res.data || []; this.rolesLoading = false; },
-      error: () => { this.rolesLoading = false; }
+      next: res => {
+        const roles: Role[] = res.data || [];
+        this.roles = this.isSuperAdmin ? roles : roles.filter(r => r.role_type !== 'Admin');
+        this.rolesLoading = false;
+      },
+      error: err => {
+        this.rolesLoading = false;
+        this.rolesError = apiErrorMessage(err, 'Could not load roles.');
+      }
     });
   }
 
   submitCreateRole() {
+    if (!this.isSuperAdmin || this.roleLoading) return;
     if (!this.newRoleName.trim()) { this.roleError = 'Role name required'; return; }
     if (this.newRoleName.replace(/[\s_-]+/g, '').toLowerCase() === 'superadmin') {
       this.roleError = 'Super Admin is reserved for the platform owner.';
