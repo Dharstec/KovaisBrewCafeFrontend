@@ -15,6 +15,11 @@ export function authGuard() {
   return router.parseUrl('/login');
 }
 
+export function platformGuard() {
+  const auth = inject(AuthApi);
+  return auth.isSuperAdmin() || inject(Router).parseUrl('/billing');
+}
+
 /* ---------- ADMIN GUARD ---------- */
 export function adminGuard() {
   const auth = inject(AuthApi);

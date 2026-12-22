@@ -5,13 +5,45 @@ import { provideRouter, Router } from '@angular/router';
 import {
     provideHttpClient,
     withInterceptors,
-    HttpErrorResponse,
+    HttpErrorResponse, HttpInterceptorFn,
 } from '@angular/common/http';
 import { routes } from './app.routes';
-import { catchError, throwError } from 'rxjs';
+import { catchError, tap, throwError } from 'rxjs';
 import { provideCharts, withDefaultRegisterables } from 'ng2-charts';
 import { environment } from '../environments/environment';
-import { clearSession } from './core/api/auth.api';
+import { AuthApi, sessionContext } from './core/api/auth.api';
+
+const sessionChanged = () => new Error('The signed-in account or shop changed. Reload this page.');
+
+export const sessionInterceptor: HttpInterceptorFn = (req, next) => {
+    // Only our own API gets the session headers.
+    if (!req.url.startsWith(environment.apiUrl + '/')) return next(req);
+
+    const auth = inject(AuthApi);
+    const router = inject(Router);
+    const session = sessionContext();
+    // Storage can change before this tab has received the browser's storage event.
+    if (!auth.isCurrentSession(session)) return throwError(sessionChanged);
+    const headers: Record<string, string> = {};
+    if (session.token) headers['Authorization'] = `Bearer ${session.token}`;
+    if (session.shopId) headers['X-Shop-Id'] = session.shopId;
+
+    const authReq = Object.keys(headers).length ? req.clone({ setHeaders: headers }) : req;
+    return next(authReq).pipe(
+        tap(() => {
+            if (!auth.isCurrentSession(session)) throw sessionChanged();
+        }),
+        catchError((error: HttpErrorResponse) => {
+            // Never let an old request sign out a later session.
+            if (!auth.isCurrentSession(session)) return throwError(sessionChanged);
+            if (error.status === 401 && !req.url.endsWith('/login')) {
+                auth.logout();
+                router.navigate(['/login']);
+            }
+            return throwError(() => error);
+        })
+    );
+};
 
 export const appConfig: ApplicationConfig = {
     providers: [
@@ -20,37 +52,7 @@ export const appConfig: ApplicationConfig = {
             enabled: !desktop && typeof location !== 'undefined' && location.protocol !== 'kbc:' && !isDevMode(),
             registrationStrategy: 'registerWhenStable:10000'
         }),
-        provideHttpClient(withInterceptors([
-            (req, next) => {
-                // Only our own API gets the session headers.
-                if (!req.url.startsWith(environment.apiUrl)) return next(req);
-
-                const router = inject(Router);
-                let token: string | null = null;
-                let shopId: string | null = null;
-                if (typeof window !== 'undefined') {
-                    token = localStorage.getItem('token');
-                    shopId = localStorage.getItem('shop_id');
-                }
-                const headers: Record<string, string> = {};
-                if (token) headers['Authorization'] = `Bearer ${token}`;
-                if (shopId) headers['X-Shop-Id'] = shopId;
-
-                const authReq = Object.keys(headers).length
-                    ? req.clone({ setHeaders: headers })
-                    : req;
-                return next(authReq).pipe(catchError((error: HttpErrorResponse) => {
-                    // A wrong password on the sign-in form is also a 401: that
-                    // one is shown on the form instead of ending a session.
-                    const isLogin = req.url.endsWith('/login');
-                    if (error.status === 401 && !isLogin) {
-                        if (typeof window !== 'undefined') clearSession();
-                        router.navigate(['/login']);
-                    }
-                    return throwError(() => error);
-                }));
-            },
-        ])),
+        provideHttpClient(withInterceptors([sessionInterceptor])),
         provideCharts(withDefaultRegisterables())
     ],
 };

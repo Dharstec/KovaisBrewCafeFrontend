@@ -14,6 +14,8 @@
   color: var(--text-primary);
   font: bold 21px/1.1 Georgia, 'Times New Roman', serif;
   letter-spacing: -.045em;
+  min-width: 0;
+  > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: min(200px, 34vw); }
   img { flex: none; }
 }
 button, a {
@@ -72,9 +74,12 @@ svg {
   h3 { margin: 10px 10px 6px; font-size: 12px; color: var(--text-muted); font-weight: 550; }
 }
 .more .popup { top: calc(100% - 4px); left: 0; right: auto; width: 200px; }
+.shop-menu { max-height: min(65vh, 440px); overflow-y: auto; }
+.shop-menu button { white-space: normal; overflow-wrap: anywhere; }
 .shop-menu svg { margin-left: auto; }
 .popup .active, .nav-mobile .active { color: var(--brand-primary); background: var(--brand-light); font-weight: 650; }
 .identity {
+  overflow-wrap: anywhere;
   display: grid; gap: 1px; padding: 8px 11px 12px; border-bottom: 1px solid var(--color-border);
   span { color: var(--text-muted); font-size: 12px; }
 }
@@ -184,6 +189,7 @@ svg {
     display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0;
     width: var(--sidebar-width); background: #113c33; color: #d4e7df;
     .brand {
+      padding-inline: 10px;
       flex-shrink: 0; justify-content: center; height: var(--topbar-height);
       font-size: clamp(17px, 1.4vw, 19px); gap: 8px; color: #fff4dd;
     }

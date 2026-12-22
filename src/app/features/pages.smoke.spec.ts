@@ -265,6 +265,23 @@ describe('Pages render with realistic data', () => {
     expect(el.textContent).toContain('#101');
   });
 
+  it('prints and exports the café and branch even when receipt titles are shared', async () => {
+    localStorage.setItem('user', JSON.stringify({ role_type: 'Admin', cafe_name: 'River Café', shop_id: 1 }));
+    const f = TestBed.createComponent(ReportsPage);
+    f.detectChanges();
+    http.expectOne(req => req.url.endsWith('/shops/current')).flush({
+      status: 'success', data: { ...SHOP, name: 'West / Market', receipt_title: 'Shared heading' }
+    });
+    await settle(f);
+    expect(f.nativeElement.querySelector('.rpt-print-head h2').textContent).toContain('River Café · West / Market');
+    let filename = '';
+    spyOn(HTMLAnchorElement.prototype, 'click').and.callFake(function(this: HTMLAnchorElement) {
+      filename = this.download;
+    });
+    await f.componentInstance.exportCsv();
+    expect(filename).toBe(`river-café-west-market-daily-sales-${f.componentInstance.todayStr}.csv`);
+  });
+
   it('settings show printer, receipt and password tabs', async () => {
     const { f, el, c } = await render(SettingsPage);
     expect(el.textContent).toContain('How this device prints');

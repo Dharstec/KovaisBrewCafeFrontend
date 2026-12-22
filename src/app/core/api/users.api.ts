@@ -24,6 +24,10 @@ export class UsersApi {
     return this.http.put<any>(`${this.base}/users/${id}`, payload);
   }
 
+  revokeSessions(id: number) {
+    return this.http.post<{ status: string; message: string }>(`${this.base}/users/${id}/revoke-sessions`, {});
+  }
+
   deleteUser(id: number) {
     return this.http.delete<any>(`${this.base}/users/${id}`);
   }

@@ -5,7 +5,12 @@ import { environment } from '../../../environments/environment';
 
 /** What a signed-in session keeps in localStorage. Signing out removes only
  *  these keys, so device settings (printer, paper size) survive a logout. */
-export const SESSION_KEYS = ['token', 'user', 'shop_id'] as const;
+export const SESSION_KEYS = ['token', 'user', 'shop_id', 'kb_receipt_shop_v1'] as const;
+
+export function sessionContext() {
+  const read = (key: string) => typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
+  return { token: read('token'), shopId: read('shop_id'), user: read('user') };
+}
 
 export function clearSession(): void {
   if (typeof localStorage === 'undefined') return;
@@ -15,7 +20,12 @@ export function clearSession(): void {
 export interface LoginResponse {
   accessToken: string;
   user_data: {
-    user_id: number;
+    id?: number;
+    user_id?: number;
+    is_super_admin?: boolean;
+    cafe_id?: number;
+    cafe_name?: string;
+    default_shop_id?: number;
     user_name: string;
     email: string;
     role_type: string;
@@ -29,6 +39,13 @@ export class AuthApi {
 
   private platformId = inject(PLATFORM_ID);
   private http = inject(HttpClient);
+  private tabSnapshot = sessionContext();
+
+  isCurrentSession(expected = this.tabSnapshot): boolean {
+    const actual = sessionContext();
+    return (['token', 'shopId', 'user'] as const).every(key =>
+      actual[key] === expected[key] && expected[key] === this.tabSnapshot[key]);
+  }
 
   /* ---------- LOGIN: username (or email) + password, every role ---------- */
   login(payload: { login: string; password: string }) {
@@ -74,9 +91,10 @@ export class AuthApi {
     if (isPlatformBrowser(this.platformId)) {
       localStorage.setItem('token', data.accessToken);
       localStorage.setItem('user', JSON.stringify(data.user_data));
-      // Staff: shop_id is fixed; admin (shop_id null): default to 1, can switch later
-      const shopId = data.user_data?.shop_id ?? 1;
+      const shopId = data.user_data.shop_id ?? data.user_data.default_shop_id ?? 1;
+      localStorage.removeItem('kb_receipt_shop_v1');
       localStorage.setItem('shop_id', String(shopId));
+      this.tabSnapshot = sessionContext();
     }
   }
 
@@ -84,6 +102,7 @@ export class AuthApi {
   updateToken(token: string) {
     if (isPlatformBrowser(this.platformId) && token) {
       localStorage.setItem('token', token);
+      this.tabSnapshot = sessionContext();
     }
   }
 
@@ -92,12 +111,17 @@ export class AuthApi {
     const user = this.getUser();
     if (user?.shop_id) return Number(user.shop_id);
     const stored = localStorage.getItem('shop_id');
-    return stored ? Number(stored) : 1;
+    return stored ? Number(stored) : (user?.default_shop_id || 1);
   }
 
-  setCurrentShopId(shopId: number) {
+  setCurrentShopId(shopId: number, cafe?: { id: number; name: string }) {
     if (isPlatformBrowser(this.platformId)) {
+      if (cafe && this.isSuperAdmin()) {
+        localStorage.setItem('user', JSON.stringify({ ...this.getUser(), cafe_id: cafe.id, cafe_name: cafe.name }));
+      }
+      localStorage.removeItem('kb_receipt_shop_v1');
       localStorage.setItem('shop_id', String(shopId));
+      this.tabSnapshot = sessionContext();
     }
   }
 
@@ -121,6 +145,11 @@ export class AuthApi {
     return this.getRole() === 'Admin';
   }
 
+  isSuperAdmin(): boolean {
+    const user = this.getUser();
+    return user?.role_type === 'Admin' && user.is_super_admin === true;
+  }
+
   isManager(): boolean {
     return this.getRole() === 'Manager';
   }
@@ -130,10 +159,16 @@ export class AuthApi {
   }
 
   getMenu() {
-    return this.getUser()?.menu?.side_menu || {};
+    const menu = this.getUser()?.menu?.side_menu || {};
+    return this.isSuperAdmin()
+      ? { ...menu, Billing: true, Material: true, Dashboard: true, User: true, Customer: true }
+      : menu;
   }
 
   logout() {
-    if (isPlatformBrowser(this.platformId)) clearSession();
+    if (isPlatformBrowser(this.platformId)) {
+      clearSession();
+      this.tabSnapshot = sessionContext();
+    }
   }
 }

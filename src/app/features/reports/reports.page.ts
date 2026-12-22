@@ -9,7 +9,8 @@ import { BillApi } from '../../core/api/bill.api';
 import { ProductApi } from '../../core/api/product.api';
 import { apiErrorMessage } from '../../core/api/api-error';
 import { ToastService } from '../../core/services/toast.service';
-import { ShopProfileService } from '../../core/services/shop-profile.service';
+import { AuthApi } from '../../core/api/auth.api';
+import { ShopApi } from '../../core/api/shop.api';
 import { Bill, ORDER_TYPE_LABEL, OrderType } from '../../core/models/bill.model';
 import { Category } from '../../core/models/product.model';
 import { addDays, localDateStr, monthEnd, monthStart } from '../../core/utils/date';
@@ -46,7 +47,10 @@ export class ReportsPage implements OnInit {
   private bills   = inject(BillApi);
   private products = inject(ProductApi);
   private toast   = inject(ToastService);
-  private shop    = inject(ShopProfileService);
+  private shop    = inject(ShopApi);
+  private auth    = inject(AuthApi);
+  private readonly cafeName = String(this.auth.getUser()?.cafe_name || '').trim();
+  private readonly shopId = this.auth.getCurrentShopId();
 
   readonly tabs: { key: ReportTab; label: string }[] = [
     { key: 'sales',      label: 'Sales' },
@@ -77,7 +81,7 @@ export class ReportsPage implements OnInit {
   preset: Preset = 'today';
   loading = false;
   error = '';
-  shopName = '';
+  shopName = this.cafeName || `Shop ${this.shopId}`;
 
   /** Which date range each tab last loaded, so switching tabs does not refetch. */
   private loadedKey: Partial<Record<ReportTab, string>> = {};
@@ -127,7 +131,16 @@ export class ReportsPage implements OnInit {
   ];
 
   ngOnInit() {
-    this.shop.receipt().then(s => this.shopName = s.name || '').catch(() => {});
+    // Several branches can use the same receipt heading. Identify the actual shop on reports.
+    this.shop.current().subscribe({
+      next: ({ data }) => {
+        if (Number(data.id) !== this.shopId) return;
+        const branch = data.name?.trim() || data.receipt_title?.trim();
+        if (branch) this.shopName = this.cafeName && !branch.toLowerCase().startsWith(this.cafeName.toLowerCase())
+          ? `${this.cafeName} · ${branch}` : branch;
+      },
+      error: () => {}
+    });
     this.products.getAllCategories().subscribe({
       next: res => this.categoryList = res?.data || [],
       error: () => {}
@@ -378,7 +391,9 @@ export class ReportsPage implements OnInit {
   /* ══════════════ export & print ══════════════ */
   async exportCsv() {
     const range = this.start === this.end ? this.start : `${this.start}_to_${this.end}`;
-    const file = (name: string) => `kovais-${name}-${range}.csv`;
+    const slug = this.shopName.normalize().toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+    const prefix = Array.from(slug).slice(0, 48).join('') || `shop-${this.shopId}`;
+    const file = (name: string) => `${prefix}-${name}-${range}.csv`;
 
     switch (this.tab) {
       case 'sales': {

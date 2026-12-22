@@ -177,6 +177,22 @@
   td:first-child, td:nth-child(3) { padding: 10px 16px; }
 }
 
+.up-strong, .up-text { overflow-wrap: anywhere; }
+.up-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  button { margin: 0; white-space: nowrap; }
+}
+.up-protected {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font-weight: 550;
+  color: var(--text-secondary);
+  svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.8; fill: none; }
+}
+
 .up-muted { color: var(--text-muted); }
 .up-strong { font-weight: 600; color: var(--text-primary); }
 .up-text { color: var(--text-secondary); }
@@ -203,6 +219,8 @@
   background: var(--surface-subtle);
   color: var(--text-secondary);
 
+  white-space: nowrap;
+  &--owner   { background: var(--brand-light); color: var(--brand-primary); }
   &--admin   { background: var(--color-warn-bg); color: var(--color-warn); }
   &--manager { background: var(--color-info-bg); color: var(--color-info); }
   &--default { background: var(--surface-subtle); color: var(--text-secondary); }

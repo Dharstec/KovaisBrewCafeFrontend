@@ -1,6 +1,7 @@
 import { Injectable, InjectionToken, inject, signal } from '@angular/core';
 import { desktop } from '../desktop';
 import { firstValueFrom } from 'rxjs';
+import { AuthApi, sessionContext } from '../api/auth.api';
 import { BillApi } from '../api/bill.api';
 import { Bill } from '../models/bill.model';
 import { rasterCommands, renderReceiptRaster } from './receipt-raster';
@@ -11,6 +12,7 @@ import { ShopProfileService } from './shop-profile.service';
 import { BridgePrinter, isPos58Usb, pos58Settings, printerFault } from './pos58';
 
 export const PRINT_DESKTOP = new InjectionToken<typeof desktop>('Desktop printer', { factory: () => desktop });
+type Session = ReturnType<typeof sessionContext>;
 
 /** Keep Windows queue names and raw service responses inside Printer settings. */
 export function printErrorMessage(error: unknown, fallback = 'Check the print queue before retrying.'): string {
@@ -22,6 +24,7 @@ export function printErrorMessage(error: unknown, fallback = 'Check the print qu
   if (/paused/i.test(message)) return 'Printing is paused. Resume the print queue.';
   if (/wait for USB setup/i.test(message)) return 'Wait for printer setup to finish.';
   if (/finish choosing a printer/i.test(message)) return 'Choose how to print the previous bill first.';
+  if (/account or shop changed/i.test(message)) return 'Check the active shop and reopen the bill or report.';
   if (/settings changed|choose the receipt printer|no longer installed|Android only|unknown print method/i.test(message)) {
     return 'Check the print method in Printer settings.';
   }
@@ -64,6 +67,14 @@ export class ReceiptPrintService {
   private shops    = inject(ShopProfileService);
   private host     = inject(PrintHostService);
   private bills    = inject(BillApi);
+  private auth     = inject(AuthApi);
+
+  private checkSession(session: Session, billShopId?: number): void {
+    if (!this.auth.isLoggedIn() || !this.auth.isCurrentSession(session) ||
+        (billShopId != null && Number(billShopId) !== this.auth.getCurrentShopId())) {
+      throw new Error('The account or shop changed. Reopen the bill or report.');
+    }
+  }
 
   // Hold only the print request. Checkout is complete and the bill remains in Completed.
   private readonly choice = signal<number | 'report' | null>(null);
@@ -167,10 +178,14 @@ export class ReceiptPrintService {
     if (this.finishChoice) throw new Error('Finish choosing a printer for the previous bill first.');
     const current = this.settings.value;
     if (current.method === 'none') return { printed: false, duplicate: false };
+    const session = sessionContext();
+    this.checkSession(session, bill.shop_id);
     const s = this.offerUsbSetup && !current.keepBrowser ? await this.choosePrinter(bill.id) : current;
     if (!s) return { printed: false, duplicate: false };
 
+    this.checkSession(session);
     const shop = await this.shops.receipt();
+    this.checkSession(session);
     if (s !== this.settings.value) throw new Error('Printer settings changed. Check the active printer before printing.');
     const duplicate = s.markDuplicates && (bill.print_count || 0) > 0;
     const view = this.printer.toReceiptView(billToReceiptSource(bill, duplicate));
@@ -178,6 +193,7 @@ export class ReceiptPrintService {
 
     // Record the handoff only after the print method accepts the request.
     // A failed audit update must not trigger another physical copy.
+    if (!this.auth.isCurrentSession(session)) return { printed: true, duplicate };
     try {
       const res = await firstValueFrom(this.bills.markPrinted(bill.id));
       bill.print_count = res.print_count;
@@ -192,10 +208,13 @@ export class ReceiptPrintService {
     if (this.connecting) throw new Error('Wait for USB setup to finish before printing.');
     if (this.finishChoice) throw new Error('Finish choosing a printer for the previous bill first.');
     const current = this.settings.value;
+    const session = sessionContext();
     const s = this.windowsApp && this.offerUsbSetup && !current.keepBrowser ? await this.choosePrinter('report') : current;
     if (!s) return;
     if (s.method === 'none') throw new Error('This device is set not to print. Change it under Settings → Printer.');
+    this.checkSession(session);
     const shop = await this.shops.receipt();
+    this.checkSession(session);
     if (s !== this.settings.value) throw new Error('Printer settings changed. Check the active printer before printing.');
     if (s.method === 'browser' || this.graphics(s)) {
       await this.sendLayout({ kind: 'doc', doc, shop, paper: s.paper }, s);
@@ -212,7 +231,9 @@ export class ReceiptPrintService {
   async printTest(s: PrinterSettings): Promise<void> {
     if (this.connecting) throw new Error('Wait for USB setup to finish before testing.');
     if (s.method === 'none') throw new Error('Choose how this device prints first.');
+    const session = sessionContext();
     const shop = await this.shops.receipt();
+    this.checkSession(session);
     if (s.method === 'browser' || this.graphics(s)) {
       const label = s.method !== 'browser' ? 'USB TEST' : this.desktop ? 'SYSTEM TEST' : 'BROWSER TEST';
       await this.sendLayout({ kind: 'test', label, shop, paper: s.paper }, s);
@@ -222,7 +243,9 @@ export class ReceiptPrintService {
   }
 
   async previewReceipt(s: PrinterSettings) {
+    const session = sessionContext();
     const shop = await this.shops.receipt();
+    this.checkSession(session);
     const view = this.printer.toReceiptView({
       id: 'TEST', tokenNo: 7, orderType: 'TAKEAWAY', createdAt: new Date(), cashier: 'Test',
       paymentMode: 'CASH', cashTendered: 200,
@@ -278,11 +301,13 @@ export class ReceiptPrintService {
   }
 
   private async sendLayout(job: PrintJob, s: PrinterSettings, drawer = false, copies = 1): Promise<void> {
+    const session = sessionContext();
     if (s.method === 'browser') {
-      await this.host.withJob(job, () => this.printer.printPage(s.paper, s.useRollLength));
+      await this.host.withJob(job, () => this.printer.printPage(s.paper, s.useRollLength, () => this.checkSession(session)));
       return;
     }
     const { dots } = await this.host.withJob(job, renderReceiptRaster);
+    this.checkSession(session);
     const bytes = this.printer.wrapRaster(rasterCommands(dots), this.escPos(s, job.shop, drawer));
     await this.sendBytes(bytes, s, copies);
   }

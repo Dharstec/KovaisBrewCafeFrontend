@@ -27,14 +27,14 @@ export interface ReceiptShop {
   thanks : string;
 }
 
-/** Used until the shop's own receipt settings have loaded (or when offline). */
+/** No contact or tax details are safe to assume without the current shop's profile. */
 export const DEFAULT_RECEIPT_SHOP: ReceiptShop = {
-  name   : "KOVAI'S BREW CAFÉ",
-  address: 'Saravanampatti, Coimbatore',
-  phone  : '+91 63690 46081',
+  name   : 'Café',
+  address: '',
+  phone  : '',
   gstin  : '',
   fssai  : '',
-  social : '@kovaisbrewcafe',
+  social : '',
   thanks : 'Thank you! Visit again',
 };
 
@@ -219,7 +219,7 @@ export class PrinterService {
    * The temporary page size is removed after printing or cancelling, so
    * other pages (reports) keep their normal paper settings.
    */
-  async printPage(paperMm: PaperWidth = 58, useRollLength = false): Promise<void> {
+  async printPage(paperMm: PaperWidth = 58, useRollLength = false, beforePrint?: () => void): Promise<void> {
     if (this.printing) return;
     const area = document.getElementById('printArea');
     if (!area) throw new Error('Receipt is not ready to print.');
@@ -229,6 +229,7 @@ export class PrinterService {
     style.id = 'receipt-page';
     try {
       await document.fonts.ready;
+      beforePrint?.();
       // Off-screen measurement also works when screen CSS hides the receipt.
       area.classList.add('print-receipt-wrap--measuring');
       const heightPx = area.getBoundingClientRect().height;

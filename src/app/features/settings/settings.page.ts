@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { AuthApi } from '../../core/api/auth.api';
+import { AuthApi, sessionContext } from '../../core/api/auth.api';
 import { Shop, ShopApi, ShopUpdate } from '../../core/api/shop.api';
 import { apiErrorMessage } from '../../core/api/api-error';
 import { ToastService } from '../../core/services/toast.service';
@@ -380,7 +380,7 @@ export class SettingsPage implements OnInit {
   loadShop() {
     this.shopLoading = true;
     this.shopError = '';
-    this.shopApi.current().subscribe({
+    this.shopApi.current().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
         this.shopLoading = false;
         this.shop = res.data;
@@ -400,7 +400,7 @@ export class SettingsPage implements OnInit {
 
   /** What the top and bottom of a receipt will say with the form as it is. */
   get preview(): ReceiptShop {
-    return toReceiptShop({ ...this.shop, ...this.shopForm } as Partial<Shop>);
+    return toReceiptShop({ ...this.shop, ...this.shopForm } as Partial<Shop>, this.user?.cafe_name);
   }
 
   saveShop() {
@@ -420,9 +420,11 @@ export class SettingsPage implements OnInit {
     };
     this.shopSaving = true;
     this.shopError = '';
+    const session = sessionContext();
     this.shopApi.update(shop.id, body).subscribe({
       next: res => {
         this.shopSaving = false;
+        if (!this.auth.isCurrentSession(session)) return;
         this.shop = res.data;
         this.profile.remember(res.data);
         this.toast.success('Receipt details saved', 'New receipts use them straight away.');
@@ -453,9 +455,11 @@ export class SettingsPage implements OnInit {
     if (!this.canChangePassword) return;
     this.passwordSaving = true;
     this.passwordError = '';
+    const session = sessionContext();
     this.auth.changePassword(this.currentPassword, this.newPassword).subscribe({
       next: res => {
         this.passwordSaving = false;
+        if (!this.auth.isCurrentSession(session)) return;
         if (res.accessToken) this.auth.updateToken(res.accessToken);
         this.currentPassword = this.newPassword = this.confirmPassword = '';
         this.toast.success('Password changed', 'Your other devices have been signed out.');

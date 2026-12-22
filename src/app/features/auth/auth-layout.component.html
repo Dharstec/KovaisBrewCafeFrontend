@@ -1,7 +1,7 @@
 <main class="auth-layout">
   <div class="auth-brand">
     <img src="assets/brew-mark.svg" alt="" width="38" height="38">
-    <span>Kovai’s Brew Café</span>
+    <span>Kovais Brew POS</span>
   </div>
   <button class="auth-theme" type="button" (click)="theme.toggle()"
           [attr.aria-label]="theme.dark() ? 'Switch to light mode' : 'Switch to dark mode'"
@@ -53,7 +53,7 @@
       <path d="M64 42V31h432v11ZM71 26h418M81 20h398"/>
       <path d="M83 50h394v58H83z" fill="#153e34"/>
       <text x="280" y="89" font-family="Georgia, serif" font-size="28" fill="#f6e9c9"
-            text-anchor="middle" stroke="none" letter-spacing="-1">Kovai’s Brew Café</text>
+            text-anchor="middle" stroke="none" letter-spacing="-1">Kovais Brew POS</text>
       <path d="M105 79h42m265 0h42" stroke="#e5b868"/>
       <path d="m158 79 5-5 5 5-5 5Zm234 0 5-5 5 5-5 5Z" class="gold"/>
       <path d="M92 168h218v143H92ZM324 168h143v215H324Z" fill="#0c3027"/>
@@ -101,7 +101,7 @@
   </section>
 
   <footer>
-    © {{ year }} Kovai’s Brew Café <span>·</span> Powered by Gokul
+    © {{ year }} Kovais Brew POS <span>·</span> Powered by Gokul
     @if (version) {
       <div>Desktop v{{ version }}</div>
     } @else if (install.updateReady()) {

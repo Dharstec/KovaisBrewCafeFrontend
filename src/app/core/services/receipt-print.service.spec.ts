@@ -5,6 +5,7 @@ import { PrintHostComponent } from '../../shared/print-host/print-host.component
 import { PrintHostService } from '../../shared/print-host/print-host.service';
 import { ReceiptChoiceComponent } from '../../shared/receipt-choice.component';
 import { BillApi } from '../api/bill.api';
+import { AuthApi } from '../api/auth.api';
 import { Bill } from '../models/bill.model';
 import { DEFAULT_RECEIPT_SHOP } from './printer.service';
 import { defaultPrinterSettings, PrinterSettings, PrinterSettingsService } from './printer-settings.service';
@@ -37,6 +38,10 @@ describe('Cashier print messages', () => {
 })
 class DesktopPrintFixture {}
 
+function printSession() {
+  return { isCurrentSession: () => true, isLoggedIn: () => true, getCurrentShopId: () => 1 };
+}
+
 describe('Windows desktop receipts', () => {
   const queue = { name: 'POS-58-Series', port: 'USB001', status: 'Normal' };
   const bill = () => ({
@@ -60,6 +65,7 @@ describe('Windows desktop receipts', () => {
     spool = jasmine.createSpy().and.callFake(async ({ data, copies }) => ({ bytes: atob(data).length, copies }));
     TestBed.configureTestingModule({ providers: [
       { provide: BillApi, useValue: { markPrinted: mark } },
+      { provide: AuthApi, useValue: printSession() },
       { provide: ShopProfileService, useValue: { receipt: async () => DEFAULT_RECEIPT_SHOP } },
       { provide: PrinterSettingsService, useValue: store },
       { provide: PRINT_DESKTOP, useValue: { platform: 'win32', version: '1', printers: list, print: spool } },
@@ -160,6 +166,7 @@ describe('Direct printer confirmations', () => {
     markPrinted = jasmine.createSpy('markPrinted').and.returnValue(of({ print_count: 1 }));
     TestBed.configureTestingModule({ providers: [
       { provide: BillApi, useValue: { markPrinted } },
+      { provide: AuthApi, useValue: printSession() },
       { provide: ShopProfileService, useValue: { receipt: async () => DEFAULT_RECEIPT_SHOP } },
       { provide: PrinterSettingsService, useValue: { value: { ...settings } } },
     ] });
@@ -187,6 +194,25 @@ describe('Direct printer confirmations', () => {
     expect(await printer.printBill(sale)).toEqual({ printed: true, duplicate: false });
     expect(markPrinted).toHaveBeenCalledOnceWith(21496);
     expect(sale.print_count).toBe(1);
+  });
+
+  it('never sends a different shop’s bill or a receipt that changed session while loading', async () => {
+    await expectAsync(printer.printBill({ ...bill(), shop_id: 2 })).toBeRejectedWithError(/shop changed/);
+    const pending = printer.printBill({ ...bill(), shop_id: 1 });
+    spyOn(TestBed.inject(AuthApi), 'isCurrentSession').and.returnValue(false);
+    await expectAsync(pending).toBeRejectedWithError(/shop changed/);
+    expect(request).not.toHaveBeenCalled();
+    expect(markPrinted).not.toHaveBeenCalled();
+  });
+
+  it('does not post an old print audit into a new session after a successful handoff', async () => {
+    request.and.callFake(async (url, opts) => {
+      spyOn(TestBed.inject(AuthApi), 'isCurrentSession').and.returnValue(false);
+      return confirmJob(url, opts);
+    });
+    expect((await printer.printBill(bill())).printed).toBeTrue();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(markPrinted).not.toHaveBeenCalled();
   });
 
   it('preserves a Windows error without retrying or launching the browser dialog', async () => {
@@ -368,7 +394,7 @@ describe('Direct printer confirmations', () => {
         const receipt = area.querySelector<HTMLElement>('.rc')!;
         expect(receipt.querySelector('.rc-guide')).toBeNull();
         expect(receipt.firstElementChild?.firstElementChild?.classList.contains('rc-logo')).toBeTrue();
-        expect(receipt.lastElementChild?.textContent).toContain(DEFAULT_RECEIPT_SHOP.social);
+        expect(receipt.lastElementChild?.textContent).toContain(DEFAULT_RECEIPT_SHOP.thanks);
         expect(getComputedStyle(receipt).paddingBottom).toBe('0px');
         expect(document.getElementById('receipt-page')?.textContent).toContain('size: auto; margin: 0');
         window.dispatchEvent(new Event('afterprint'));

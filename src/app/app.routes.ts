@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, adminGuard, managerGuard } from './core/auth.guard';
+import { authGuard, adminGuard, managerGuard, platformGuard } from './core/auth.guard';
 import type { BillingPage } from './features/billing/billing.page';
 
 export const routes: Routes = [
@@ -24,6 +24,12 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/auth/reset-password.page')
         .then(m => m.ResetPasswordPage)
+  },
+
+  {
+    path: 'cafes',
+    canActivate: [authGuard, platformGuard],
+    loadComponent: () => import('./features/cafes/cafes.page').then(m => m.CafesPage)
   },
 
   {

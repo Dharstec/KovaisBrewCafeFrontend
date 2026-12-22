@@ -2,8 +2,8 @@
 
   <!-- Header -->
   <div class="up-header">
-    <h1 class="up-title">User Management</h1>
-    <p class="up-subtitle">Manage system users and roles</p>
+    <h1 class="up-title">Users &amp; roles</h1>
+    <p class="up-subtitle">{{ isSuperAdmin ? 'Manage staff access and sign users out for the selected café.' : 'Manage staff accounts and shop access.' }}</p>
   </div>
 
   <!-- Tabs -->
@@ -63,7 +63,7 @@
         <div class="up-field" *ngIf="createForm.role_id && !isAdminRole(createForm.role_id)">
           <label class="up-label">Shop</label>
           <select [(ngModel)]="createForm.shop_id" class="up-input">
-            <option [ngValue]="null">Default (Shop 1)</option>
+            <option [ngValue]="null">Current outlet</option>
             <option *ngFor="let s of shops" [ngValue]="s.id">{{ s.name }}</option>
           </select>
         </div>
@@ -109,25 +109,31 @@
               <td class="up-text" data-label="Email">{{ u.email }}</td>
               <td class="cell-end">
                 <span class="up-role-badge"
-                      [class.up-role-badge--admin]="u.role_type==='Admin'"
+                      [class.up-role-badge--owner]="u.is_super_admin"
+                      [class.up-role-badge--admin]="!u.is_super_admin && u.role_type==='Admin'"
                       [class.up-role-badge--manager]="u.role_type==='Manager'"
                       [class.up-role-badge--default]="u.role_type!=='Admin' && u.role_type!=='Manager'">
-                  {{ u.role_type }}
+                  {{ u.is_super_admin ? 'Super Admin' : u.role_type }}
                 </span>
               </td>
-              <td class="up-text" data-label="Shop">{{ u.shop_name || '— (All shops)' }}</td>
+              <td class="up-text" data-label="Shop">{{ u.is_super_admin ? 'All cafés' : u.shop_name || 'All café outlets' }}</td>
               <td class="up-muted" data-label="Created">{{ fmtDate(u.created_at) }}</td>
               <td class="cell-actions">
-                <button (click)="startEdit(u)" class="up-btn up-btn--edit">
-                  Edit
-                </button>
-                <button (click)="makeResetLink(u)" class="up-btn up-btn--edit"
-                        title="Make a one-time link to set a new password">
-                  Reset link
-                </button>
-                <button *ngIf="u.id !== currentUserId" (click)="deleteUser(u)" class="up-btn up-btn--delete">
-                  Delete
-                </button>
+                <span *ngIf="u.is_super_admin" class="up-protected" title="Only the owner can change their password in Settings">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6q0 6 8 9 8-3 8-9V6zM8.5 12l2.5 2.5 5-5"/></svg>
+                  Protected
+                </span>
+                <div *ngIf="!u.is_super_admin" class="up-actions">
+                  <button (click)="startEdit(u)" class="up-btn up-btn--edit">Edit</button>
+                  <button (click)="makeResetLink(u)" class="up-btn up-btn--edit"
+                          title="Make a one-time link to set a new password">Reset link</button>
+                  <button *ngIf="isSuperAdmin && u.id !== currentUserId" (click)="revokeSessions(u)"
+                          [disabled]="revokingId !== null" class="up-btn up-btn--edit"
+                          [attr.aria-label]="'Sign ' + u.user_name + ' out on all devices'">
+                    {{ revokingId === u.id ? 'Signing out…' : 'Sign out' }}
+                  </button>
+                  <button *ngIf="u.id !== currentUserId" (click)="deleteUser(u)" class="up-btn up-btn--delete">Delete</button>
+                </div>
               </td>
             </tr>
 
@@ -146,10 +152,10 @@
               </td>
               <td>
                 <select *ngIf="editForm.role_id && !isAdminRole(editForm.role_id)" [(ngModel)]="editForm.shop_id" class="up-input up-input--sm">
-                  <option [ngValue]="null">Shop 1 (default)</option>
+                  <option [ngValue]="null">Current outlet</option>
                   <option *ngFor="let s of shops" [ngValue]="s.id">{{ s.name }}</option>
                 </select>
-                <span *ngIf="!editForm.role_id || isAdminRole(editForm.role_id)" class="up-all-shops">All shops</span>
+                <span *ngIf="!editForm.role_id || isAdminRole(editForm.role_id)" class="up-all-shops">All café outlets</span>
               </td>
               <td>
                 <input type="password" [(ngModel)]="editForm.password" placeholder="New password (optional)" class="up-input up-input--sm"/>
@@ -227,7 +233,7 @@
       </div>
       <div *ngIf="roleError" class="up-error">{{ roleError }}</div>
       <p class="up-hint">
-        New roles inherit Admin-level permissions. Assign users to this role from the Users tab.
+        New roles start with the Admin menu. Admin actions remain restricted. Super Admin is reserved for the platform owner.
       </p>
     </div>
 
@@ -246,6 +252,13 @@
           </tr>
         </thead>
         <tbody>
+          <tr *ngIf="owner as account" class="up-row">
+            <td class="up-muted">—</td>
+            <td class="up-strong">Super Admin</td>
+            <td><span class="up-role-badge up-role-badge--owner">Protected owner</span></td>
+            <td class="up-muted">{{ fmtDate(account.created_at) }}</td>
+            <td class="up-text">1 user</td>
+          </tr>
           <tr *ngFor="let r of roles" class="up-row">
             <td class="up-muted">{{ r.id }}</td>
             <td class="up-strong">{{ r.role_type }}</td>
@@ -262,7 +275,7 @@
               {{ usersInRole(r.id) }}
             </td>
           </tr>
-          <tr *ngIf="!roles.length">
+          <tr *ngIf="!roles.length && !owner">
             <td colspan="5" class="up-empty">No roles found</td>
           </tr>
         </tbody>

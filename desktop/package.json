@@ -3,7 +3,7 @@
   "productName": "Kovais Brew POS",
   "description": "Kovai’s Brew Café counter and billing app",
   "author": "Dharstec Solutions",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "main": "main.cjs",
   "scripts": {

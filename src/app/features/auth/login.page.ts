@@ -35,7 +35,7 @@ export class LoginPage implements OnInit {
 
   ngOnInit() {
     if (this.authApi.isLoggedIn()) {
-      this.router.navigateByUrl('/billing');
+      this.router.navigateByUrl(this.authApi.isSuperAdmin() ? '/cafes' : '/billing');
     }
   }
 
@@ -56,7 +56,7 @@ export class LoginPage implements OnInit {
         this.loading = false;
         if (res?.status === 'success') {
           this.authApi.saveSession(res.data);
-          this.router.navigateByUrl('/billing');
+          this.router.navigateByUrl(this.authApi.isSuperAdmin() ? '/cafes' : '/billing');
         } else {
           this.error = 'Login failed. Please try again.';
         }

@@ -2,6 +2,7 @@ import { Component, HostListener, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthApi } from '../../core/api/auth.api';
+import { desktop } from '../../core/desktop';
 import { UsersApi } from '../../core/api/users.api';
 import { ToastService } from '../../core/services/toast.service';
 
@@ -20,7 +21,11 @@ export class UsersPage implements OnInit {
   private toast    = inject(ToastService);
 
   activeTab: Tab = 'users';
-  currentUserId  = this.authApi.getUser()?.id;
+  readonly currentUserId = this.authApi.getUser()?.id ?? this.authApi.getUser()?.user_id;
+  readonly isSuperAdmin = this.authApi.isSuperAdmin();
+  revokingId: number | null = null;
+
+  get owner() { return this.users.find(u => u.is_super_admin); }
 
   /* ── Users ── */
   users: any[]    = [];
@@ -71,7 +76,11 @@ export class UsersPage implements OnInit {
 
   loadShops() {
     this.authApi.getShops().subscribe({
-      next: res => { this.shops = res.data || []; }
+      next: res => {
+        const shops = res.data || [];
+        const selected = shops.find((s: any) => s.id === this.authApi.getCurrentShopId());
+        this.shops = shops.filter((s: any) => s.cafe_id === selected?.cafe_id);
+      }
     });
   }
 
@@ -121,6 +130,22 @@ export class UsersPage implements OnInit {
     });
   }
 
+  revokeSessions(u: any) {
+    if (!this.isSuperAdmin || u.is_super_admin || u.id === this.currentUserId || this.revokingId !== null) return;
+    if (!confirm(`Sign ${u.user_name} out on every device? They will need to sign in again. Unfinished work may be lost.`)) return;
+    this.revokingId = u.id;
+    this.usersApi.revokeSessions(u.id).subscribe({
+      next: () => {
+        this.revokingId = null;
+        this.toast.success(`${u.user_name} must sign in again on all devices.`);
+      },
+      error: err => {
+        this.revokingId = null;
+        this.toast.error(err.error?.message || 'Could not sign out this user');
+      }
+    });
+  }
+
   startEdit(u: any) {
     this.editingUserId = u.id;
     this.editForm = {
@@ -143,7 +168,7 @@ export class UsersPage implements OnInit {
     const payload: any = {
       user_name: this.editForm.user_name.trim(),
       role_id:   Number(this.editForm.role_id),
-      shop_id:   this.isAdminRole(this.editForm.role_id) ? null : (this.editForm.shop_id ? Number(this.editForm.shop_id) : 1)
+      shop_id:   this.isAdminRole(this.editForm.role_id) ? null : (this.editForm.shop_id ? Number(this.editForm.shop_id) : this.authApi.getCurrentShopId())
     };
     if (this.editForm.password.trim()) {
       payload.password = this.editForm.password.trim();
@@ -183,7 +208,8 @@ export class UsersPage implements OnInit {
     this.usersApi.createResetLink(u.id).subscribe({
       next: res => {
         this.resetLoading = false;
-        this.resetLink    = `${window.location.origin}/reset-password?token=${encodeURIComponent(res.data.token)}`;
+        const base = desktop ? 'https://kovaisbrewcafe.com' : window.location.origin;
+        this.resetLink    = `${base}/reset-password?token=${encodeURIComponent(res.data.token)}`;
         this.resetExpires = new Date(res.data.expires_at).toLocaleString('en-IN', {
           day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
         });
@@ -202,7 +228,7 @@ export class UsersPage implements OnInit {
   }
 
   get resetMessage(): string {
-    return `Kovai's Brew Café: open this link to set a new password for ${this.resetFor?.user_name}. `
+    return `Open this link to set a new password for ${this.resetFor?.user_name}. `
       + `It works once, until ${this.resetExpires}.\n${this.resetLink}`;
   }
 
@@ -233,6 +259,10 @@ export class UsersPage implements OnInit {
 
   submitCreateRole() {
     if (!this.newRoleName.trim()) { this.roleError = 'Role name required'; return; }
+    if (this.newRoleName.replace(/[\s_-]+/g, '').toLowerCase() === 'superadmin') {
+      this.roleError = 'Super Admin is reserved for the platform owner.';
+      return;
+    }
     this.roleLoading = true;
     this.roleError   = '';
     this.usersApi.createRole(this.newRoleName.trim()).subscribe({
@@ -250,7 +280,7 @@ export class UsersPage implements OnInit {
   }
 
   usersInRole(roleId: number): string {
-    const count = this.users.filter(u => u.role_id === roleId).length;
+    const count = this.users.filter(u => u.role_id === roleId && !u.is_super_admin).length;
     return count ? `${count} user${count > 1 ? 's' : ''}` : '—';
   }
 

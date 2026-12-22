@@ -107,10 +107,10 @@ describe('PrinterService ESC/POS receipts', () => {
         { name: 'Class Margherita Pizza', qty: 1, price: 130 }
       ]
     });
-    const shop = { ...DEFAULT_RECEIPT_SHOP, address: '' };
+    const shop = { ...DEFAULT_RECEIPT_SHOP, name: 'RIVER CAFÉ', phone: '12345', social: '@rivercafe' };
     const bytes = service.buildReceiptBytes(view, { shop, columns: 32, autoCut: false, tearFeed: 2 });
     const rows = paper(bytes);
-    expect(rows[0].text).toEqual("KOVAI'S BREW CAFE");
+    expect(rows[0].text).toEqual('RIVER CAFE');
     expect(rows.every(row => row.text.trim() && row.width <= 32)).toBeTrue();
     expect(rows[2].text).toContain('DUPLICATE');
     expect(rows.find(row => row.text.startsWith('Bill No:'))).toEqual(jasmine.objectContaining({

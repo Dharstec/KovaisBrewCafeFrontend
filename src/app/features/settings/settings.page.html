@@ -286,7 +286,7 @@
           </div>
           <div class="ui-field span-2">
             <label class="ui-label" for="sh-addr">Address</label>
-            <textarea id="sh-addr" class="ui-input" name="address" rows="2" [(ngModel)]="shopForm.address" maxlength="300" placeholder="e.g. Saravanampatti, Coimbatore"></textarea>
+            <textarea id="sh-addr" class="ui-input" name="address" rows="2" [(ngModel)]="shopForm.address" maxlength="300" placeholder="Street, locality and city"></textarea>
           </div>
           <div class="ui-field">
             <label class="ui-label" for="sh-phone">Phone</label>
@@ -302,7 +302,7 @@
           </div>
           <div class="ui-field">
             <label class="ui-label" for="sh-social">Instagram / social</label>
-            <input id="sh-social" class="ui-input" name="social" [(ngModel)]="shopForm.receipt_social" maxlength="60" placeholder="@kovaisbrewcafe" />
+            <input id="sh-social" class="ui-input" name="social" [(ngModel)]="shopForm.receipt_social" maxlength="60" placeholder="@yourcafe" />
           </div>
           <div class="ui-field span-2">
             <label class="ui-label" for="sh-foot">Thank-you line</label>
@@ -339,7 +339,7 @@
   <ng-container *ngIf="tab === 'account'">
     <form class="ui-card account" (ngSubmit)="changePassword()">
       <h2>Change your password</h2>
-      <p>Signed in as <b>{{ user?.user_name }}</b> ({{ user?.role_type }}). Changing the password signs you out on every other device.</p>
+      <p>Signed in as <b>{{ user?.user_name }}</b> ({{ isAdmin && user?.is_super_admin ? 'Super Admin' : user?.role_type }}). Changing the password signs you out on every other device.</p>
 
       <div class="ui-field">
         <label class="ui-label" for="pw-cur">Current password</label>
@@ -362,7 +362,8 @@
       <div class="form-foot">
         <button class="btn btn-primary" type="submit" [disabled]="!canChangePassword">{{ passwordSaving ? 'Saving…' : 'Change password' }}</button>
       </div>
-      <p class="ui-hint">Forgot it? An admin can set a new password under More → Users &amp; Roles.</p>
+      <p class="ui-hint" *ngIf="user?.is_super_admin">Your account is protected. Only you can change this password here.</p>
+      <p class="ui-hint" *ngIf="!user?.is_super_admin">Forgot your password? Ask an admin for a reset link from Users &amp; roles.</p>
     </form>
   </ng-container>
 </div>

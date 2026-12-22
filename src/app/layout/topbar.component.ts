@@ -49,7 +49,9 @@ export class TopbarComponent implements OnInit {
   readonly appearances = ['light', 'dark', 'system'] as const;
   readonly userName = this.auth.getUser()?.user_name || 'User';
   readonly isAdmin = this.auth.isAdmin();
-  readonly userRole = this.isAdmin ? 'Administrator' : this.auth.isManagerOrAdmin() ? 'Manager' : 'Staff';
+  readonly isSuperAdmin = this.auth.isSuperAdmin();
+  readonly cafeName = this.isSuperAdmin ? 'Kovais Brew POS' : this.auth.getUser()?.cafe_name || 'Kovai’s Brew Café';
+  readonly userRole = this.isSuperAdmin ? 'Super Admin' : this.isAdmin ? 'Administrator' : this.auth.isManagerOrAdmin() ? 'Manager' : 'Staff';
   private readonly menu = this.auth.getMenu();
 
   private readonly sales = [
@@ -67,12 +69,13 @@ export class TopbarComponent implements OnInit {
     { url: '/reports', label: 'Reports', visible: this.auth.isManagerOrAdmin(), icon: 'M4 4v16h17M9 15v-4m5 4V4m5 11V8' },
   ].filter(link => link.visible);
   private readonly management = [
+    { url: '/cafes', label: 'Cafés', visible: this.isSuperAdmin, icon: 'M3 9l2-6h14l2 6M5 12v9h14v-9M9 21v-6h6v6M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M9 9l1-6m5 6-1-6' },
     { url: '/coupons', label: 'Coupons', visible: this.isAdmin, icon: 'M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM15 5v2m0 4v2m0 4v2' },
     { url: '/users', label: 'Users & roles', visible: this.isAdmin, icon: 'M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M5 7a4 4 0 1 0 8 0 4 4 0 0 0-8 0M16 3a4 4 0 0 1 0 8m2 3q4 1 4 6' },
     { url: '/settings', label: 'Settings', visible: true, icon: 'M3 7h9m5 0h4M3 17h4m5 0h9M12 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M7 17a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0' }
   ].filter(link => link.visible);
-  readonly main = [...this.sales, ...this.catalogue];
-  readonly more = [...this.operations, ...this.management];
+  readonly main = [...this.management.filter(l => l.url === '/cafes'), ...this.sales, ...this.catalogue];
+  readonly more = [...this.operations, ...this.management.filter(l => l.url !== '/cafes')];
   readonly allLinks = [...this.main, ...this.more];
   readonly groups = [
     { label: 'Sales', links: this.sales },
@@ -80,7 +83,7 @@ export class TopbarComponent implements OnInit {
     { label: 'Management', links: this.management }
   ].filter(group => group.links.length);
   readonly currentShopId = this.auth.getCurrentShopId();
-  shops: { id: number; name: string }[] = [];
+  shops: { id: number; name: string; cafe_id?: number; cafe_name?: string }[] = [];
   panel: Panel | null = null;
 
   constructor() {
@@ -152,7 +155,9 @@ export class TopbarComponent implements OnInit {
     this.panel = null;
     if (shopId === this.currentShopId) return;
     if (!this.draft.discardFor('switch shops')) return;
-    this.auth.setCurrentShopId(shopId);
+    const shop = this.shops.find(s => s.id === shopId);
+    this.auth.setCurrentShopId(shopId, shop?.cafe_id && shop.cafe_name
+      ? { id: shop.cafe_id, name: shop.cafe_name } : undefined);
     window.location.reload();
   }
 
