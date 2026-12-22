@@ -2,12 +2,32 @@ import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { PrintHostComponent } from '../../shared/print-host/print-host.component';
 import { PrintHostService } from '../../shared/print-host/print-host.service';
+import { ReceiptChoiceComponent } from '../../shared/receipt-choice.component';
 import { BillApi } from '../api/bill.api';
 import { Bill } from '../models/bill.model';
 import { DEFAULT_RECEIPT_SHOP } from './printer.service';
 import { defaultPrinterSettings, PrinterSettings, PrinterSettingsService } from './printer-settings.service';
-import { ReceiptPrintService } from './receipt-print.service';
+import { printErrorMessage, ReceiptPrintService } from './receipt-print.service';
 import { ShopProfileService } from './shop-profile.service';
+
+describe('Cashier print messages', () => {
+  it('explains common faults without exposing a Windows printer name', () => {
+    for (const [status, hint] of [
+      ['Offline', 'connection'], ['Paused', 'Resume'], ['PaperOut', 'roll'],
+      ['PaperJam', 'jam'], ['DoorOpen', 'cover'],
+    ]) {
+      const message = printErrorMessage(new Error('POS-58-Series reports ' + status));
+      expect(message).toContain(hint);
+      expect(message).not.toContain('POS-58-Series');
+    }
+  });
+
+  it('keeps unknown failures private and warns about duplicate prints', () => {
+    const fault = new Error('Unexpected response from POS-58-Series');
+    expect(printErrorMessage(fault)).toBe('Check the print queue before retrying.');
+    expect(printErrorMessage(fault, 'Check Printer settings.')).toBe('Check Printer settings.');
+  });
+});
 
 describe('Direct printer confirmations', () => {
   const settings: PrinterSettings = {
@@ -166,6 +186,27 @@ describe('Direct printer confirmations', () => {
       expect(dialog).not.toHaveBeenCalled();
       expect(markPrinted).not.toHaveBeenCalled();
       expect(store.save).not.toHaveBeenCalled();
+    });
+
+    it('keeps setup optional and device details private when a direct print cannot start', async () => {
+      const pending = printer.printBill(bill());
+      spyOn(printer, 'activatePos58').and.rejectWith(new Error('POS-58-Series reports Offline'));
+      const fixture = TestBed.createComponent(ReceiptChoiceComponent);
+      fixture.detectChanges();
+      const prompt = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
+      expect(prompt.querySelector('details')?.open).toBeFalse();
+      expect(prompt.innerText).toContain('Bill #21496 saved');
+      expect(prompt.innerText).not.toMatch(/AT POS|58 mm|Windows kit/);
+      prompt.querySelector<HTMLButtonElement>('app-pos58-setup button')!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(prompt.querySelector('[role=alert]')?.textContent).toContain('offline');
+      expect(prompt.textContent).not.toContain('POS-58-Series');
+      prompt.querySelector<HTMLButtonElement>('footer button')!.click();
+      expect((await pending).printed).toBeFalse();
+      expect(dialog).not.toHaveBeenCalled();
+      expect(request).not.toHaveBeenCalled();
+      expect(markPrinted).not.toHaveBeenCalled();
     });
 
     it('does not send through another tab’s newly selected printer', async () => {

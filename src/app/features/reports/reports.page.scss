@@ -8,14 +8,14 @@
 }
 
 .chip {
-  height: 30px;
+  height: 34px;
   padding: 0 12px;
-  border-radius: 999px;
+  border-radius: 8px;
   border: 1px solid var(--color-border-md);
-  background: #fff;
+  background: var(--color-surface);
   color: var(--text-secondary);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 
   &:hover { border-color: var(--brand-primary); color: var(--brand-dark); }
 
@@ -37,14 +37,14 @@
 
 .sec-title {
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 650;
   margin: 18px 0 8px;
 }
 
 .pad { padding: 0 12px 10px; }
 .small { font-size: 11px; }
 .nowrap { white-space: nowrap; }
-.bad { color: var(--color-danger); font-weight: 700; }
+.bad { color: var(--color-danger); font-weight: 600; }
 .reason { max-width: 280px; white-space: normal; }
 
 .bar-cell { width: 140px; }
@@ -109,7 +109,7 @@ th.wide { width: 45%; }
   .chip { height: 38px; flex: auto; }
   .ui-toolbar .ui-field { flex: 1 1 125px; }
   .ui-toolbar .btn { flex: auto; }
-  .ui-actions .btn { padding: 0 12px; }
+  .ui-actions .btn { padding: 0 10px; font-size: 13px; }
   .pager { flex-wrap: wrap; gap: 8px; }
   .ui-table td, .ui-table th { padding: 9px 8px; }
 }

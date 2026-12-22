@@ -11,7 +11,8 @@
       <input class="ui-input date-input" type="date" [(ngModel)]="date" [max]="todayStr" (change)="onDateChange()" aria-label="Business date" />
       <button class="btn btn-outline btn-sm" (click)="shiftDay(1)" [disabled]="isToday" title="Next day">›</button>
       <button class="btn btn-outline" (click)="printZ()" [disabled]="!view || printing">
-        🖨 {{ printing ? 'Printing…' : (isClosed ? 'Print Z report' : 'Print X report') }}
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6zM18 11.5h.1"/></svg>
+        {{ printing ? 'Printing…' : (isClosed ? 'Print Z report' : 'Print X report') }}
       </button>
     </div>
   </div>

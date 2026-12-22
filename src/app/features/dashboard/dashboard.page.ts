@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, PLATFORM_ID, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, PLATFORM_ID, computed, effect, inject } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
@@ -7,26 +7,22 @@ import { ActiveElement, ChartConfiguration, ChartEvent, TooltipItem } from 'char
 
 import { DashboardApi } from '../../core/api/dashboard.api';
 import { DashboardOverview } from '../../core/models/dashboard.model';
+import { ThemeService } from '../../core/services/theme.service';
 import { ToastService } from '../../core/services/toast.service';
 import { addDays } from '../../core/utils/date';
 
-/*
- * Colours (checked with the palette validator):
- *  - orange is the day being looked at, grey the other days (yesterday's
- *    hours, the rest of the week);
- *  - the payment colours stay apart in every pair, also for colour-blind
- *    readers, and always sit next to their names and amounts.
- */
-const ACCENT    = '#ea580c';
-const ACCENT_HI = '#c2410c';
-const OTHER     = '#cbd5e1';
-const OTHER_HI  = '#94a3b8';
-const GRID      = '#eef2f6';
-const AXIS      = '#cbd5e1';
-const TICK      = '#64748b';
+// Chart.js draws into a canvas, so use the same palette for bars and their HTML keys.
+const LIGHT_CHART = {
+  accent: '#14694e', hover: '#0e4838', other: '#b8c7c1', otherHover: '#889d94',
+  grid: '#e7ece9', axis: '#ced7d2', tick: '#586a61'
+};
+const DARK_CHART = {
+  accent: '#72d7ac', hover: '#a6e4ca', other: '#566e64', otherHover: '#819b90',
+  grid: '#30433a', axis: '#40564b', tick: '#b0c3ba'
+};
 const FONT      = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif";
 
-export const PAYMENT_COLORS: Record<string, string> = { UPI: '#6a4ce2', CASH: '#00b894', CARD: '#84b9f3' };
+export const PAYMENT_COLORS: Record<string, string> = { UPI: '#6f80c0', CASH: '#219475', CARD: '#d59645' };
 const PAYMENT_LABELS: Record<string, string> = { UPI: 'UPI', CASH: 'Cash', CARD: 'Card', SPLIT: 'Split' };
 const ORDER_LABELS:   Record<string, string> = { DINE_IN: 'Dine-in', TAKEAWAY: 'Takeaway' };
 
@@ -156,6 +152,9 @@ export class DashboardPage implements OnInit {
   private destroyRef = inject(DestroyRef);
   private platformId = inject(PLATFORM_ID);
 
+  private readonly theme = inject(ThemeService);
+  readonly palette = computed(() => this.theme.dark() ? DARK_CHART : LIGHT_CHART);
+
   readonly rupees        = rupees;
   readonly time12        = time12;
   readonly dayShort      = dayShort;
@@ -204,6 +203,17 @@ export class DashboardPage implements OnInit {
   spendMore = 0;
 
   private sub?: Subscription;
+
+  constructor() {
+    effect(() => {
+      const colors = this.palette();
+      if (this.data) {
+        // Redraw the charts on an appearance change without reloading sales.
+        this.buildHours(this.data, colors);
+        this.buildWeek(this.data, colors);
+      }
+    });
+  }
 
   ngOnInit() {
     this.load();
@@ -300,7 +310,7 @@ export class DashboardPage implements OnInit {
     // The server's today can move on at midnight: stay on "today" then.
     if (this.date !== null && this.date === d.today) this.date = null;
 
-    this.heading = d.is_today ? `Today · ${dayLong(d.date)}` : dayLong(d.date);
+    this.heading = dayLong(d.date);
     this.kpis   = this.buildKpis(d);
     this.alerts = this.buildAlerts(d);
     this.buildHours(d);
@@ -361,7 +371,7 @@ export class DashboardPage implements OnInit {
     return out;
   }
 
-  private buildHours(d: DashboardOverview) {
+  private buildHours(d: DashboardOverview, colors = this.palette()) {
     const money = d.money;
     const now = d.is_today && d.as_of ? Number(d.as_of.slice(0, 2)) : null;
 
@@ -393,15 +403,14 @@ export class DashboardPage implements OnInit {
     this.prevLabel = d.is_today ? 'Yesterday' : dayShort(d.compare_date);
     const fmt = (v: number) => money ? rupees(v) : plural(v, 'bill');
 
-    // Each hour: the day before in grey, then the day shown in orange.
     const bar = { borderRadius: 4, borderSkipped: 'start', maxBarThickness: 18, categoryPercentage: 0.78, barPercentage: 0.9 };
     this.hoursChart = {
       labels: rows.map(r => r.label),
       datasets: [
         { type: 'bar', label: this.prevLabel, data: rows.map(r => r.prevValue),
-          backgroundColor: OTHER, hoverBackgroundColor: OTHER_HI, ...bar },
+          backgroundColor: colors.other, hoverBackgroundColor: colors.otherHover, ...bar },
         { type: 'bar', label: this.curLabel, data: rows.map(r => r.value),
-          backgroundColor: ACCENT, hoverBackgroundColor: ACCENT_HI, ...bar },
+          backgroundColor: colors.accent, hoverBackgroundColor: colors.hover, ...bar },
       ] as any,
     };
     this.hoursOptions = this.chartOptions(money, {
@@ -416,7 +425,7 @@ export class DashboardPage implements OnInit {
     });
   }
 
-  private buildWeek(d: DashboardOverview) {
+  private buildWeek(d: DashboardOverview, colors = this.palette()) {
     const money = d.money, w = d.week;
     const rows: DayRow[] = w.days.map(x => ({
       day: x.day, label: dayShort(x.day), bills: x.bills,
@@ -440,8 +449,8 @@ export class DashboardPage implements OnInit {
       labels: rows.map(r => { const p = ymd(r.day); return [DOW[p.dow], String(p.d)]; }),
       datasets: [{
         type: 'bar', label: money ? 'Sales' : 'Bills', data: rows.map(r => r.value),
-        backgroundColor: rows.map(r => r.selected ? ACCENT : OTHER),
-        hoverBackgroundColor: rows.map(r => r.selected ? ACCENT_HI : OTHER_HI),
+        backgroundColor: rows.map(r => r.selected ? colors.accent : colors.other),
+        hoverBackgroundColor: rows.map(r => r.selected ? colors.hover : colors.otherHover),
         borderRadius: 4, borderSkipped: 'start', maxBarThickness: 24,
         categoryPercentage: 0.72, barPercentage: 0.9,
       }] as any,
@@ -490,6 +499,7 @@ export class DashboardPage implements OnInit {
     label: (item: TooltipItem<any>) => string;
   }): ChartConfiguration['options'] {
     const font = { family: FONT, size: 11 };
+    const colors = this.palette();
     return {
       responsive: true,
       maintainAspectRatio: false,
@@ -499,9 +509,9 @@ export class DashboardPage implements OnInit {
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: '#0f172a',
-          titleColor: '#f8fafc',
-          bodyColor: '#e2e8f0',
+          backgroundColor: '#102d24',
+          titleColor: '#fff',
+          bodyColor: '#ecf3ef',
           titleFont: { family: FONT, size: 12, weight: 'bold' },
           bodyFont: { family: FONT, size: 12 },
           padding: 10,
@@ -516,15 +526,15 @@ export class DashboardPage implements OnInit {
       scales: {
         x: {
           grid: { display: false },
-          border: { color: AXIS },
-          ticks: { color: TICK, font, maxRotation: 0, autoSkipPadding: 6 },
+          border: { color: colors.axis },
+          ticks: { color: colors.tick, font, maxRotation: 0, autoSkipPadding: 6 },
         },
         y: {
           beginAtZero: true,
-          grid: { color: GRID },
+          grid: { color: colors.grid },
           border: { display: false },
           ticks: {
-            color: TICK, font, maxTicksLimit: 5, precision: 0, padding: 6,
+            color: colors.tick, font, maxTicksLimit: 5, precision: 0, padding: 6,
             callback: v => money ? axisRupees(Number(v)) : String(v),
           },
         },
@@ -534,7 +544,7 @@ export class DashboardPage implements OnInit {
 
   /* ── Template helpers ────────────────────────────────────────── */
 
-  arrow(c: Change): string { return c.dir === 'up' ? '▲' : c.dir === 'down' ? '▼' : '●'; }
+  arrow(c: Change): string { return c.dir === 'up' ? '↗' : c.dir === 'down' ? '↘' : '−'; }
   billLabel(b: { customer_name: string | null; order_type: string }): string {
     return b.customer_name || ORDER_LABELS[b.order_type] || 'Bill';
   }

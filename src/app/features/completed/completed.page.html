@@ -4,16 +4,8 @@
   <div class="cmp-header">
     <div class="cmp-header__left">
       <h1 class="cmp-header__title">Bills</h1>
-      <p class="cmp-header__sub" *ngIf="isManager">Completed, void and cancelled bills — reprint, history, corrections</p>
+      <p class="cmp-header__sub" *ngIf="isManager">Review orders, reprint receipts and make corrections.</p>
       <p class="cmp-header__sub" *ngIf="!isManager">Today's completed bills</p>
-      <div class="printer-line" *ngIf="receiptPrint.offerUsbSetup || receiptPrint.direct58Name">
-        <ng-container *ngIf="receiptPrint.offerUsbSetup">
-          <span>Browser · 58 mm</span>
-          <app-pos58-setup [disabled]="printingId !== null"></app-pos58-setup>
-        </ng-container>
-        <strong *ngIf="receiptPrint.direct58Name">Direct USB · {{ receiptPrint.direct58Name }}</strong>
-        <a class="usb-link" routerLink="/settings" [queryParams]="{ tab: 'printer' }">Printer settings</a>
-      </div>
     </div>
 
     <div class="cmp-header__pills" *ngIf="isManager">
@@ -52,22 +44,16 @@
   <div class="date-filter">
     <ng-container *ngIf="isManager">
       <div class="date-wrap">
-        <svg class="date-wrap__icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
-        </svg>
         <div class="date-wrap__field">
           <label class="date-wrap__label">From</label>
-          <input class="date-wrap__input" type="date" [(ngModel)]="startDate" [max]="todayStr" />
+          <input class="date-wrap__input" type="date" aria-label="From date" [(ngModel)]="startDate" [max]="todayStr" />
         </div>
       </div>
 
       <div class="date-wrap">
-        <svg class="date-wrap__icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
-        </svg>
         <div class="date-wrap__field">
           <label class="date-wrap__label">To</label>
-          <input class="date-wrap__input" type="date" [(ngModel)]="endDate" [max]="todayStr" />
+          <input class="date-wrap__input" type="date" aria-label="To date" [(ngModel)]="endDate" [max]="todayStr" />
         </div>
       </div>
 
@@ -94,7 +80,6 @@
 
   <!-- ══ SECTION TITLE ══ -->
   <div class="section-title">
-    <span class="section-title__bar"></span>
     <span class="section-title__text">{{ total }} bill{{ total === 1 ? '' : 's' }}</span>
   </div>
 
@@ -198,7 +183,7 @@
   <ng-template #empty>
     <div class="empty-state">
       <div class="empty-state__icon">
-        <svg xmlns="http://www.w3.org/2000/svg" width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <svg xmlns="http://www.w3.org/2000/svg" width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
           <polyline points="14 2 14 8 20 8"/>
           <line x1="16" y1="13" x2="8" y2="13"/>
@@ -361,7 +346,7 @@
   </div>
 
   <!-- ERROR -->
-  <div class="em-error" *ngIf="m.error">⚠️ {{ m.error }}</div>
+  <div class="em-error" role="alert" *ngIf="m.error">{{ m.error }}</div>
 
   <!-- FOOTER -->
   <div class="em-footer">

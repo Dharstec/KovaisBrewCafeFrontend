@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { AuthLayoutComponent } from './auth-layout.component';
 import { AuthApi } from '../../core/api/auth.api';
 import { apiErrorCode, apiErrorMessage } from '../../core/api/api-error';
 
@@ -9,7 +10,7 @@ import { apiErrorCode, apiErrorMessage } from '../../core/api/api-error';
 @Component({
   standalone: true,
   selector: 'app-forgot-password',
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, AuthLayoutComponent],
   templateUrl: './forgot-password.page.html',
   styleUrls: ['./login.page.scss']
 })
@@ -17,12 +18,10 @@ export class ForgotPasswordPage {
   private authApi = inject(AuthApi);
 
   login    = '';
-  focused  = false;
   loading  = false;
   sent     = '';      // the server's answer once the request went through
   error    = '';
   emailOff = false;   // reset by e-mail is not set up on the server
-  year     = new Date().getFullYear();
 
   submit() {
     if (this.loading) return;

@@ -31,18 +31,16 @@
     <!-- Date Range -->
     <div class="date-filter-row">
       <div class="date-wrap">
-        <svg class="date-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
         <div class="date-field">
           <span class="date-label">From</span>
-          <input class="date-input" type="date" [(ngModel)]="startDate" [max]="maxDate" />
+          <input class="date-input" type="date" aria-label="From date" [(ngModel)]="startDate" [max]="maxDate" />
         </div>
       </div>
       <span class="date-sep">–</span>
       <div class="date-wrap">
-        <svg class="date-icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
         <div class="date-field">
           <span class="date-label">To</span>
-          <input class="date-input" type="date" [(ngModel)]="endDate" [max]="maxDate" />
+          <input class="date-input" type="date" aria-label="To date" [(ngModel)]="endDate" [max]="maxDate" />
         </div>
       </div>
       <button class="btn-apply" (click)="applyFilter()">Apply</button>
@@ -51,7 +49,7 @@
     <!-- Search -->
     <div class="search-wrap">
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-      <input placeholder="Search by reason or amount..." [(ngModel)]="params.searchTerm" (input)="search()" />
+      <input aria-label="Search expenses" placeholder="Search by reason or amount" [(ngModel)]="params.searchTerm" (input)="search()" />
     </div>
   </div>
 
@@ -104,17 +102,22 @@
 
   <!-- PAGINATION -->
   <div class="pagination" *ngIf="totalCount > params.pageSize">
-    <button class="pg-btn" [disabled]="params.page === 1" (click)="changePage(params.page - 1)">
+    <button class="pg-btn" aria-label="Previous page" [disabled]="params.page === 1" (click)="changePage(params.page - 1)">
       <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
     </button>
-    <button class="pg-btn" *ngFor="let p of totalPages" [class.active]="p === params.page" (click)="changePage(p)">{{ p }}</button>
-    <button class="pg-btn" [disabled]="params.page === totalPages.length" (click)="changePage(params.page + 1)">
+    <span class="pg-position" aria-live="polite">Page
+      <select [ngModel]="params.page" (ngModelChange)="changePage($event)" aria-label="Go to page">
+        <option *ngFor="let p of pages" [ngValue]="p">{{ p }}</option>
+      </select>
+      of {{ totalPages }}
+    </span>
+    <button class="pg-btn" aria-label="Next page" [disabled]="params.page === totalPages" (click)="changePage(params.page + 1)">
       <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg>
     </button>
-    <select class="pg-size" [(ngModel)]="params.pageSize" (change)="search()">
-      <option [value]="5">5 / page</option>
-      <option [value]="10">10 / page</option>
-      <option [value]="20">20 / page</option>
+    <select class="pg-size" aria-label="Rows per page" [(ngModel)]="params.pageSize" (change)="search()">
+      <option [ngValue]="5">5 / page</option>
+      <option [ngValue]="10">10 / page</option>
+      <option [ngValue]="20">20 / page</option>
     </select>
   </div>
 
@@ -177,8 +180,7 @@
       <div class="field">
         <label>Purchase Date</label>
         <div class="date-input-wrap">
-          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-          <input type="date" [(ngModel)]="form.date" [max]="maxDate" />
+          <input type="date" aria-label="Purchase date" [(ngModel)]="form.date" [max]="maxDate" />
         </div>
       </div>
 
@@ -193,8 +195,7 @@
             <div class="apb-field">
               <label>Payment Date</label>
               <div class="date-input-wrap">
-                <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-                <input type="date" [(ngModel)]="paymentForm.payment_date" [max]="maxDate" />
+                <input type="date" aria-label="Payment date" [(ngModel)]="paymentForm.payment_date" [max]="maxDate" />
               </div>
             </div>
             <div class="apb-field">
@@ -266,8 +267,7 @@
             <div class="apb-field">
               <label>Payment Date</label>
               <div class="date-input-wrap">
-                <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-                <input type="date" [(ngModel)]="paymentForm.payment_date" [max]="maxDate" />
+                <input type="date" aria-label="Payment date" [(ngModel)]="paymentForm.payment_date" [max]="maxDate" />
               </div>
             </div>
             <div class="apb-field">

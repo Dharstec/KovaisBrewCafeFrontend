@@ -2,6 +2,7 @@ import { Component, OnInit, PLATFORM_ID, inject } from '@angular/core';
 import { CommonModule, Location, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AuthLayoutComponent } from './auth-layout.component';
 import { AuthApi } from '../../core/api/auth.api';
 import { apiErrorCode, apiErrorMessage } from '../../core/api/api-error';
 
@@ -15,7 +16,7 @@ const MAX_PASSWORD = 72;
 @Component({
   standalone: true,
   selector: 'app-reset-password',
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, AuthLayoutComponent],
   templateUrl: './reset-password.page.html',
   styleUrls: ['./login.page.scss']
 })
@@ -31,11 +32,9 @@ export class ResetPasswordPage implements OnInit {
   password   = '';
   confirm    = '';
   show       = false;
-  focus: '' | 'new' | 'confirm' = '';
   loading    = false;
   error      = '';
   linkError  = '';
-  year       = new Date().getFullYear();
 
   private token = '';
 

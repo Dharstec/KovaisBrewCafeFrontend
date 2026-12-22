@@ -1,5 +1,6 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { MenuArtPipe } from '../../shared/menu-art.pipe';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { ProductApi, ProductPayload } from '../../core/api/product.api';
@@ -31,7 +32,7 @@ const SHORTCUT_RX = /^[a-z0-9]{1,10}$/;
 @Component({
   standalone: true,
   selector: 'app-products',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MenuArtPipe],
   templateUrl: './products.page.html',
   styleUrls: ['./products.page.scss']
 })

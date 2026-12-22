@@ -11,64 +11,73 @@ import { Pos58SetupComponent } from './pos58-setup.component';
   template: `
     <dialog #dialog aria-labelledby="route-title" (cancel)="cancel()" (keydown)="onKey($event)">
       <header>
-        <span>Bill #{{ printer.pendingBill() }} · Saved</span>
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+             stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+          <circle cx="12" cy="12" r="9.5"/>
+          <path d="m8 12 3 3 5-6"/>
+        </svg>
+        <span>Bill #{{ printer.pendingBill() }} saved</span>
         <button type="button" aria-label="Close without printing" [disabled]="printer.connectingUsb"
-                (click)="cancel()" autofocus>×</button>
+                (click)="cancel()" autofocus>
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none"
+               stroke="currentColor" stroke-linecap="round" stroke-width="2">
+            <path d="M6 6l12 12M6 18 18 6"/>
+          </svg>
+        </button>
       </header>
-      <h2 id="route-title">How should this bill print?</h2>
+      <h2 id="route-title">Print receipt</h2>
       @if (printer.offerUsbSetup) {
-        <p>Browser printing can feed a full 58 × 210 mm sheet. Direct USB stops at the last printed line.</p>
-        <section>
-          <strong>AT POS · 58 mm USB</strong>
-          <ol>
-            <li><a [href]="kit" download>Download the Windows kit</a> on this PC and extract all files.</li>
-            <li>Open <b>Start Printer.bat</b> and keep it running. Allow local network access if asked.</li>
-          </ol>
-          <app-pos58-setup class="primary" [printBill]="true"
-                           (activated)="printer.finishPrinterChoice('usb')"></app-pos58-setup>
-          <small>USB will be saved for future bills on this browser.</small>
-        </section>
+        <p>Direct printing saves paper and becomes the default on this device.</p>
+        <app-pos58-setup class="primary" [printBill]="true"
+                         (activated)="printer.finishPrinterChoice('usb')"></app-pos58-setup>
+        <details>
+          <summary>Set up direct printing</summary>
+          <p><a [href]="kit" download>Download the Windows kit</a> and extract all files.
+            Open <b>Start Printer.bat</b> and keep it running. Allow local network access if asked.</p>
+        </details>
+        <button type="button" class="browser" [disabled]="printer.connectingUsb"
+                (click)="browser(remember.checked)">Print in browser</button>
         <label><input #remember type="checkbox" [disabled]="printer.connectingUsb">
-          Always use browser printing on this PC</label>
+          Always print in this browser</label>
         @if (error) { <p role="alert">{{ error }}</p> }
         <footer>
           <button type="button" [disabled]="printer.connectingUsb" (click)="cancel()">Skip printing</button>
-          <button type="button" [disabled]="printer.connectingUsb" (click)="browser(remember.checked)">Print in browser</button>
         </footer>
       } @else {
-        <p>The active printer changed. Close this window and print from Completed after checking the printer.</p>
+        <p>Printer settings changed. Check your settings, then reprint the bill from Completed.</p>
       }
     </dialog>
   `,
   styles: [`
     dialog {
-      padding: 20px 24px 24px; width: min(440px, calc(100% - 24px)); margin: auto;
+      margin: auto; padding: 20px 24px 12px; width: min(396px, calc(100% - 24px));
       max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain;
-      border: 0; border-radius: 16px; box-shadow: var(--shadow-xl); color: var(--text-primary);
-      font: inherit; line-height: 1.5;
+      border: 1px solid var(--color-border); border-radius: 16px; box-shadow: var(--shadow-lg);
+      background: var(--color-surface); color: var(--text-primary); font: inherit; line-height: 1.5;
     }
-    dialog::backdrop { background: rgba(12, 21, 41, .57); }
-    header, footer, label { display: flex; align-items: center; gap: 10px; }
-    header { justify-content: space-between; font-weight: 700; color: #166534; font-size: 13px; }
-    button { padding: 10px; font-size: 13px; font-weight: 600; background: white; border-radius: 8px;
-             border: 1px solid var(--color-border-md); color: var(--text-secondary); }
-    button:hover { background: var(--color-bg); }
+    dialog::backdrop { background: rgba(8, 19, 16, .48); }
+    header, label, button { display: flex; align-items: center; gap: 8px; }
+    header { font-size: 13px; font-weight: 600; color: var(--color-success); }
+    button {
+      justify-content: center; min-height: 44px; width: 100%; border: 0; border-radius: 8px;
+      color: var(--text-secondary); background: transparent; font-size: 14px; font-weight: 600;
+    }
+    button:enabled:hover { background: var(--color-bg); }
     button:disabled { opacity: .6; cursor: wait; }
-    header button { border: 0; padding: 0; font-size: 22px; width: 32px; height: 32px; }
-    h2 { font-size: 21px; margin: 8px 0; }
-    p, ol { color: var(--text-secondary); }
-    section { border: 1px solid #f1c6a5; background: #fff8f1; border-radius: 12px; margin: 16px 0; padding: 14px; }
-    ol { padding-left: 20px; margin: 6px 0 12px; }
-    li + li { margin-top: 6px; }
-    a { color: #993605; font-weight: 600; }
-    app-pos58-setup { width: 100%; }
-    small { display: block; margin-top: 6px; text-align: center; color: #485467; }
-    label { cursor: pointer; font-size: 13px; }
-    input { width: 16px; height: 16px; accent-color: #ab410a; }
-    footer { margin-top: 14px; }
-    footer button { flex: 1; min-height: 42px; }
-    [role=alert] { margin-top: 6px; color: #991b1b; }
-    @media (max-width: 400px) { dialog { padding: 12px 16px 16px; } }
+    header button { margin: -4px 0 -4px auto; width: 36px; min-height: 36px; color: var(--text-muted); }
+    h2 { font-size: 22px; letter-spacing: -.025em; margin: 12px 0 6px; }
+    p { color: var(--text-secondary); }
+    app-pos58-setup { width: 100%; margin-top: 20px; }
+    details { margin-bottom: 12px; font-size: 13px; }
+    summary { cursor: pointer; color: var(--brand-primary); text-align: center; padding: 10px 0; font-weight: 600; }
+    details p { border-radius: 8px; padding: 12px; background: var(--color-bg); }
+    a { color: var(--brand-primary); font-weight: 600; text-decoration: underline; }
+    .browser { border: 1px solid var(--color-border-md); color: var(--text-primary); }
+    label { cursor: pointer; font-size: 13px; justify-content: center; min-height: 42px; color: var(--text-secondary); }
+    input { width: 16px; height: 16px; accent-color: var(--brand-primary); }
+    [role=alert] { font-size: 13px; color: var(--color-danger); }
+    footer { border-top: 1px solid var(--color-border); margin-top: 8px; padding-top: 8px; }
+    @media (max-width: 400px) { dialog { padding: 16px 16px 8px; } }
   `],
 })
 export class ReceiptChoiceComponent implements AfterViewInit, OnDestroy {
@@ -96,8 +105,8 @@ export class ReceiptChoiceComponent implements AfterViewInit, OnDestroy {
   browser(remember: boolean): void {
     try {
       this.printer.finishPrinterChoice('browser', remember);
-    } catch (error) {
-      this.error = (error as Error).message;
+    } catch {
+      this.error = 'Could not save this choice. Uncheck the box to print once.';
     }
   }
 }

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linejoin="round">
+  <defs><linearGradient id="wafer" x2="1" y2=".1"><stop stop-color="#ac631f"/><stop offset=".5" stop-color="#ffd080"/><stop offset="1" stop-color="#cc802e"/></linearGradient></defs>
+  <ellipse cx="50" cy="92" rx="24" ry="4" fill="#502715" opacity=".14"/>
+  <g stroke="#784222" stroke-width="1.7">
+    <path fill="url(#wafer)" d="M26 40h48L52 91q-2 4-4 0z"/>
+    <path stroke="#a05a27" fill="none" d="M33 55l23 25m-17-31 22 21m-6-20 10 10M43 80l23-25m-27 15 22-21m-26 11 10-10"/>
+    <path fill="#ffd3b0" d="M23 37q-2-10 5-12 3-19 22-19t23 19q9 2 5 12C94 47 69 55 63 48q-9 10-22 0-15 8-19-1t1-10Z"/>
+    <path fill="#ce6676" d="M28 25Q32 6 50 6t23 19l-3 2-4-2-5 9q-6 4-8-9l-6 2-6-5-7 7z"/>
+    <path d="M35 19q3-6 11-7m-13 23-2 5" stroke="#fff0c7" stroke-width="4" stroke-linecap="round" fill="none"/>
+  </g>
+</svg>

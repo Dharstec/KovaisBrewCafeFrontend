@@ -1,10 +1,9 @@
 import { Component, inject, OnInit, OnDestroy, ViewChild, ElementRef, HostListener, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
-import { Pos58SetupComponent } from '../../shared/pos58-setup.component';
+import { MenuArtPipe } from '../../shared/menu-art.pipe';
 import { BillingShortcuts } from './billing-shortcuts';
 import { BillingStore, CartLine } from '../../core/state/billing.store';
 import { ProductApi }        from '../../core/api/product.api';
@@ -13,22 +12,17 @@ import { CouponApi }         from '../../core/api/coupon.api';
 import { AuthApi }           from '../../core/api/auth.api';
 import { apiErrorCode, apiErrorMessage } from '../../core/api/api-error';
 import { ToastService }      from '../../core/services/toast.service';
-import { ReceiptPrintService } from '../../core/services/receipt-print.service';
-import { PrinterSettingsService } from '../../core/services/printer-settings.service';
+import { ReceiptPrintService, printErrorMessage } from '../../core/services/receipt-print.service';
 import { BillingProduct, ProductAddon } from '../../core/models/product.model';
 import { Bill, CheckoutRequest, OrderType, ORDER_TYPE_LABEL } from '../../core/models/bill.model';
 import { localDateStr } from '../../core/utils/date';
 
 type SingleMode = 'CASH' | 'UPI' | 'CARD';
 
-const PRINT_METHOD_LABEL: Record<string, string> = {
-  browser: 'Browser print', bridge: 'Print Bridge', rawbt: 'RawBT', none: 'Printing off'
-};
-
 @Component({
   standalone: true,
   selector: 'app-billing-page',
-  imports: [CommonModule, FormsModule, RouterLink, BillingShortcuts, Pos58SetupComponent],
+  imports: [CommonModule, FormsModule, BillingShortcuts, MenuArtPipe],
   templateUrl: './billing.page.html',
   styleUrls: ['./billing.page.scss']
 })
@@ -42,7 +36,6 @@ export class BillingPage implements OnInit, OnDestroy {
   authApi      = inject(AuthApi);
   toast        = inject(ToastService);
   receiptPrint = inject(ReceiptPrintService);
-  printerSettings = inject(PrinterSettingsService);
   private destroyRef = inject(DestroyRef);
 
   readonly orderTypeLabel = ORDER_TYPE_LABEL;
@@ -113,6 +106,10 @@ export class BillingPage implements OnInit, OnDestroy {
   showShortcutsHelp = false;
   shortcutBuffer    = '';
   private shortcutTimer: any = null;
+  @ViewChild('addonDialog')
+  set addonDialog(ref: ElementRef<HTMLDialogElement> | undefined) {
+    ref?.nativeElement.showModal();
+  }
   @ViewChild('searchInput') searchInputEl!: ElementRef<HTMLInputElement>;
   @ViewChild('catalogue') catalogue!: ElementRef<HTMLElement>;
   @ViewChild('payment') paymentEl!: ElementRef<HTMLElement>;
@@ -173,17 +170,11 @@ export class BillingPage implements OnInit, OnDestroy {
       this.cart.length > 0 && this.paymentChosen && !this.tenderShort && !this.isCompleting && !this.isSaving;
   }
 
-  get printerLabel(): string {
-    const s = this.printerSettings.value;
-    if (this.receiptPrint.offerUsbSetup) return 'Browser';
-    if (s.method === 'bridge' && s.target.type === 'system') return `${s.target.name || 'Print Bridge'} · ${s.paper} mm`;
-    return s.method === 'none' ? PRINT_METHOD_LABEL['none'] : `${PRINT_METHOD_LABEL[s.method]} · ${s.paper} mm`;
-  }
-
   /* ════════════════════════════════
      LIFECYCLE
   ════════════════════════════════ */
   ngOnInit() {
+    try { this.listView = localStorage.getItem('kb_menu_layout') === 'list'; } catch { /* Use the grid. */ }
     this.isAdmin   = this.authApi.isAdmin();
     this.canManage = this.authApi.isManagerOrAdmin();
 
@@ -220,6 +211,7 @@ export class BillingPage implements OnInit, OnDestroy {
     this.productApi.getAllBilling().subscribe({
       next: res => {
         this.products = res || [];
+        this.brokenImages.clear();
         this.store.markManualPrices(new Set(this.products.filter(p => p.is_manual_price).map(p => p.id)));
       },
       error: err => this.showError(apiErrorMessage(err, 'Could not load the menu'))
@@ -243,6 +235,12 @@ export class BillingPage implements OnInit, OnDestroy {
   /* ════════════════════════════════
      PRODUCT / FILTER
   ════════════════════════════════ */
+  switchView(): void {
+    this.listView = !this.listView;
+    try { localStorage.setItem('kb_menu_layout', this.listView ? 'list' : 'grid'); } catch { /* Session only. */ }
+    this.resetCatalogue();
+  }
+
   resetCatalogue() {
     this.catalogue.nativeElement.scrollTop = 0;
   }
@@ -250,6 +248,7 @@ export class BillingPage implements OnInit, OnDestroy {
   selectCategory(name: string) {
     this.selectedCategory = name;
     this.resetCatalogue();
+    requestAnimationFrame(() => document.querySelector('.cat-btn.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
   }
 
   get filteredProducts(): BillingProduct[] {
@@ -314,9 +313,10 @@ export class BillingPage implements OnInit, OnDestroy {
 
   openAddonModal(product: BillingProduct) {
     this.addonModal = { product, addons: [], selected: new Set(), loading: true };
+    const selection = this.addonModal;
     this.productApi.getAddons(product.id).subscribe({
       next: addons => {
-        if (!this.addonModal) return;
+        if (this.addonModal !== selection) return;
         if (!addons.length) {
           // No add-ons → add directly without modal
           this.addonModal = null;
@@ -328,6 +328,7 @@ export class BillingPage implements OnInit, OnDestroy {
         }
       },
       error: () => {
+        if (this.addonModal !== selection) return;
         // On error, add directly
         this.addonModal = null;
         this.store.add(product);
@@ -627,7 +628,7 @@ export class BillingPage implements OnInit, OnDestroy {
     try {
       await this.receiptPrint.printBill(bill);
     } catch (e) {
-      this.toast.error(`Bill #${bill.id} saved · Check printer`, apiErrorMessage(e, 'Check the print queue before retrying.'));
+      this.toast.error(`Bill #${bill.id} saved · Check printer`, printErrorMessage(e));
     }
   }
 
@@ -642,7 +643,7 @@ export class BillingPage implements OnInit, OnDestroy {
       const res = await this.receiptPrint.printBill(this.lastBill);
       if (res.duplicate) this.toast.info('Reprint requested', `Bill #${this.lastBill.id} — marked DUPLICATE`);
     } catch (e) {
-      this.toast.error('Check printer', apiErrorMessage(e, 'Check the print queue before retrying.'));
+      this.toast.error('Check printer', printErrorMessage(e));
     } finally {
       this.reprinting = false;
     }
@@ -678,7 +679,7 @@ export class BillingPage implements OnInit, OnDestroy {
     this.resetCoupon();
   }
 
-  /** Items whose picture fails to load show as text tiles, like items without one. */
+  /** Prefer the uploaded photo. A failed URL falls back to local artwork. */
   brokenImages = new Set<number>();
   onImgError(p: BillingProduct) { this.brokenImages.add(p.id); }
 
@@ -742,6 +743,7 @@ export class BillingPage implements OnInit, OnDestroy {
 
   @HostListener('window:keydown', ['$event'])
   onKeyDown(e: KeyboardEvent) {
+    if (e.target instanceof Element && e.target.closest('app-topbar, dialog')) return;
     const tag = (e.target as HTMLElement)?.tagName?.toLowerCase() || '';
     const inInput = tag === 'input' || tag === 'textarea' || tag === 'select';
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -815,7 +817,6 @@ export class BillingPage implements OnInit, OnDestroy {
         const idx  = this.categories.findIndex(c => c.name === this.selectedCategory);
         const next = (idx + 1) % this.categories.length;
         this.selectCategory(this.categories[next]?.name ?? 'All');
-        requestAnimationFrame(() => document.querySelector('.cat-btn.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
         return;
       }
 

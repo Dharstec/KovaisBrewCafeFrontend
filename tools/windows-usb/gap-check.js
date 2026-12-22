@@ -130,7 +130,7 @@ async function main() {
   });
   if (!sent) return console.log('Cancelled. No labels sent.');
   console.log('Windows accepted both jobs. Check the space between USB A and USB B.');
-  console.log('Small gap? Use AT POS USB in the billing app.');
+  console.log('Small gap? Select Use AT POS USB in Settings > Printer.');
   console.log('Large gap or missing label? Stop and check the Windows queue and START-HERE.txt.');
 }
 

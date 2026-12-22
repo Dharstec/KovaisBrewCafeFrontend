@@ -1,14 +1,12 @@
 import { Component, inject, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Pos58SetupComponent } from '../../shared/pos58-setup.component';
-import { RouterLink } from '@angular/router';
 import { BillApi } from '../../core/api/bill.api';
 import { ProductApi } from '../../core/api/product.api';
 import { AuthApi } from '../../core/api/auth.api';
 import { apiErrorMessage } from '../../core/api/api-error';
 import { ToastService } from '../../core/services/toast.service';
-import { ReceiptPrintService } from '../../core/services/receipt-print.service';
+import { printErrorMessage, ReceiptPrintService } from '../../core/services/receipt-print.service';
 import { Bill, BillAuditEntry, BillStatus, ORDER_TYPE_LABEL, OrderType, PaymentMode } from '../../core/models/bill.model';
 import { BillingProduct } from '../../core/models/product.model';
 import { localDateStr } from '../../core/utils/date';
@@ -23,7 +21,7 @@ const AUDIT_LABEL: Record<string, string> = {
 @Component({
   standalone: true,
   selector: 'app-completed-page',
-  imports: [CommonModule, FormsModule, RouterLink, Pos58SetupComponent],
+  imports: [CommonModule, FormsModule],
   templateUrl: './completed.page.html',
   styleUrls: ['./completed.page.scss']
 })
@@ -192,7 +190,7 @@ export class CompletedPage implements OnInit {
       const res = await this.receiptPrint.printBill(bill);
       if (res.duplicate) this.toast.info('Reprint requested', `Bill #${bill.id} — marked DUPLICATE`);
     } catch (e) {
-      this.toast.error('Print failed', apiErrorMessage(e, 'Could not print the receipt.'));
+      this.toast.error('Print failed', printErrorMessage(e));
     } finally {
       this.printingId = null;
     }

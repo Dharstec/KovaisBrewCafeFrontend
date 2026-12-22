@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="dough" x2=".7" y2="1"><stop offset="0%" stop-color="#ffe8a0"/><stop offset="33%" stop-color="#ffcb52"/><stop offset="67%" stop-color="#ec7a19"/><stop offset="100%" stop-color="#aa3a0c"/></linearGradient>
+    <linearGradient id="tomato" x2=".7" y2="1"><stop offset="0%" stop-color="#fc682e"/><stop offset="50%" stop-color="#e53312"/><stop offset="100%" stop-color="#a11e0e"/></linearGradient>
+    <linearGradient id="leaf" x2=".7" y2="1"><stop offset="0%" stop-color="#b7d74e"/><stop offset="50%" stop-color="#6caa33"/><stop offset="100%" stop-color="#3b7827"/></linearGradient>
+  </defs>
+  <ellipse cx="50" cy="85" rx="37" ry="7" fill="#512614" opacity=".15"/>
+  <g stroke="#623920" stroke-width="1.6">
+    <path d="M12 66Q48 55 88 65Q90 81 79 83Q52 92 23 83Q10 80 12 66Z" fill="url(#dough)"/>
+    <path d="M23 76Q45 86 77 77" stroke="#ffd679" stroke-width="3"/>
+    <path d="M11 58Q9 46 21 46L80 47Q96 50 88 58L80 65 19 63Z" fill="#823418"/>
+    <path d="M12 53Q20 49 26 56T43 55Q55 52 60 59Q66 62 74 56T89 53" stroke="#bc6729" stroke-width="3"/>
+    <path d="M12 46 72 39 89 46 69 60 47 52 32 58Z" fill="#ffc638" stroke="#a84f16"/>
+    <path d="M13 43 84 40Q91 46 80 49Q61 53 50 48Q38 54 20 50Q10 48 13 43Z" fill="url(#tomato)" stroke="#9e2411"/>
+    <path d="M13 59C7 61 3 67 12 67Q16 80 23 67Q27 61 30 71Q37 76 42 66Q56 64 52 71Q58 80 67 68Q74 65 76 72Q85 76 85 68Q98 68 90 62L82 59Q53 68 13 59Z" fill="url(#leaf)" stroke="#456820"/>
+    <path d="M10 41C12 8 86 7 90 40C91 45 83 44 73 43Q33 46 17 44Q11 44 10 41Z" fill="url(#dough)"/>
+    <path d="M18 35Q20 28 33 23M22 41 60 42" stroke="#ffe4a0" stroke-width="2"/>
+    <path d="m25 33 3-2m6-5h3m4 7 3-1m5-9 3 1m10 3 3 1m3 8 4 1m-19-4 3 1m-27 4 4-1" stroke="#fff1bd" stroke-width="2.8"/>
+  </g>
+</svg>

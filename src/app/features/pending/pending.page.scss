@@ -1,356 +1,4 @@
-// ═══════════════════════════════════════════
-//  PENDING BILLS — Design Tokens
-// ═══════════════════════════════════════════
-$font:    'Inter', system-ui, sans-serif;
-$bg:      #f1f5f9;
-$surface: #ffffff;
-$border:  #e2e8f0;
-$text1:   #0f172a;
-$text2:   #475569;
-$text3:   #94a3b8;
-$accent:  #f97316;
-$green:   #16a34a;
-$red:     #ef4444;
-$purple:  #7c3aed;
-$radius:  14px;
-
-// ═══════════════════════════════════════════
-//  WRAPPER
-// ═══════════════════════════════════════════
-.pnd {
-  font-family: $font;
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 24px var(--page-padding) 60px;
-}
-
-// ═══════════════════════════════════════════
-//  HEADER
-// ═══════════════════════════════════════════
-.pnd-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 24px;
-
-  &__left {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  &__title {
-    font-size: 24px;
-    font-weight: 800;
-    color: $text1;
-    margin: 0;
-    letter-spacing: -0.4px;
-  }
-
-  &__sub {
-    font-size: 13px;
-    color: $text2;
-    margin: 0;
-  }
-
-  &__right {
-    display: flex;
-    align-items: center;
-  }
-}
-
-.pnd-badge {
-  display: inline-flex;
-  align-items: center;
-  background: linear-gradient(135deg, $accent 0%, #ea580c 100%);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  padding: 6px 16px;
-  border-radius: 999px;
-  letter-spacing: 0.2px;
-  box-shadow: 0 2px 8px rgba(249, 115, 22, 0.35);
-}
-
-// ═══════════════════════════════════════════
-//  SECTION TITLE
-// ═══════════════════════════════════════════
-.section-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 16px;
-
-  &__bar {
-    display: block;
-    width: 4px;
-    height: 20px;
-    background: linear-gradient(180deg, $accent 0%, #ea580c 100%);
-    border-radius: 4px;
-    flex-shrink: 0;
-  }
-
-  &__text {
-    font-size: 13px;
-    font-weight: 700;
-    color: $text2;
-    text-transform: uppercase;
-    letter-spacing: 0.8px;
-  }
-}
-
-// ═══════════════════════════════════════════
-//  BILL GRID
-// ═══════════════════════════════════════════
-.bill-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 14px;
-}
-
-// ═══════════════════════════════════════════
-//  BILL CARD
-// ═══════════════════════════════════════════
-.bill-card {
-  background: $surface;
-  border: 1px solid $border;
-  border-radius: $radius;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06), 0 4px 16px rgba(0, 0, 0, 0.04);
-  cursor: pointer;
-  outline: none;
-  overflow: hidden;
-  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
-
-  &:hover,
-  &:focus-visible {
-    transform: translateY(-3px);
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.10), 0 2px 8px rgba(249, 115, 22, 0.10);
-    border-color: darken($border, 6%);
-  }
-}
-
-// ── TOP BAR
-.bc-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 16px 10px;
-
-  &__left {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-  }
-
-  &__right {
-    display: flex;
-    align-items: center;
-  }
-}
-
-.bc-id {
-  font-size: 13px;
-  font-weight: 700;
-  color: $text3;
-  letter-spacing: 0.2px;
-}
-
-.bc-time {
-  font-size: 13px;
-  color: $text2;
-}
-
-.bc-amount {
-  font-size: 22px;
-  font-weight: 800;
-  color: $text1;
-  letter-spacing: -0.5px;
-}
-
-// ── CUSTOMER ROW
-.bc-customer {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 16px 10px;
-
-  &__icon {
-    color: $text3;
-    flex-shrink: 0;
-  }
-
-  &__name {
-    font-size: 12px;
-    color: $text2;
-    font-weight: 500;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-}
-
-// ── ITEMS
-.bc-items {
-  border-top: 1px solid $border;
-  padding: 10px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.bc-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-
-  &__name {
-    font-size: 13px;
-    color: $text2;
-    flex: 1;
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  &__price {
-    font-size: 13px;
-    font-weight: 600;
-    color: $text1;
-    flex-shrink: 0;
-  }
-}
-
-// ── FOOTER
-.bc-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 16px;
-  background: #fafafa;
-  border-top: 1px solid $border;
-  border-radius: 0 0 $radius $radius;
-
-  &__badge {
-    display: inline-flex;
-    align-items: center;
-    background: $bg;
-    color: $text2;
-    font-size: 11px;
-    font-weight: 600;
-    padding: 3px 10px;
-    border-radius: 999px;
-    border: 1px solid $border;
-  }
-
-  &__hint {
-    font-size: 11px;
-    color: $accent;
-    font-weight: 600;
-    letter-spacing: 0.2px;
-  }
-
-  &__actions {
-    display: flex;
-    gap: 6px;
-  }
-}
-
-.bc-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 8px;
-  border: none;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all .15s;
-
-  svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-
-  &--edit {
-    background: #eff6ff;
-    color: #2563eb;
-    &:hover { background: #dbeafe; }
-  }
-
-  &--cancel {
-    background: #fff5f5;
-    color: #dc2626;
-    border: 1px solid #fecaca;
-    &:hover { background: #fee2e2; }
-  }
-}
-
-// ═══════════════════════════════════════════
-//  EMPTY STATE
-// ═══════════════════════════════════════════
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 60px 24px;
-  background: $surface;
-  border: 1px solid $border;
-  border-radius: $radius;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
-  text-align: center;
-
-  &__icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 80px;
-    height: 80px;
-    background: $bg;
-    border-radius: 50%;
-    border: 1px solid $border;
-  }
-
-  &__title {
-    font-size: 18px;
-    font-weight: 700;
-    color: $text1;
-    margin: 0;
-  }
-
-  &__sub {
-    font-size: 13px;
-    color: $text3;
-    margin: 0;
-  }
-}
-
-// ═══════════════════════════════════════════
-//  RESPONSIVE
-// ═══════════════════════════════════════════
-@media (max-width: 640px) {
-  .pnd {
-    padding: 16px var(--page-padding) 48px;
-  }
-
-  .pnd-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .bill-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .bc-top, .bc-footer, .bc-footer__actions { flex-wrap: wrap; gap: 8px; }
-  .bc-btn { height: 38px; }
-  .bc-amount { font-size: 19px; }
-  .bc-customer, .bc-item { overflow-wrap: anywhere; }
-}
-
+@use '../bills';
 
 .pnd-header__right {
   display: flex;
@@ -359,20 +7,58 @@ $radius:  14px;
 }
 
 .pnd-refresh {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  border: 1.5px solid #e2e8f0;
-  background: #fff;
-  color: #475569;
-  font-size: 18px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--text-secondary);
   cursor: pointer;
 
-  &:hover:not(:disabled) { border-color: $accent; color: $accent; }
+  &:hover:enabled { border-color: var(--brand-primary); color: var(--brand-primary); }
   &:disabled { opacity: .5; }
 }
 
-.bc-token {
-  color: $accent;
-  font-weight: 800;
+.pnd-badge {
+  color: var(--color-warn);
+  background: var(--color-warn-bg);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 8px;
+}
+
+.bill-card {
+  cursor: pointer;
+  transition: border-color .15s;
+
+  &:hover { border-color: var(--color-border-md); }
+  &:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
+}
+
+.bc-token { color: var(--brand-primary); }
+.bc-customer { padding: 0 16px 10px; }
+
+.bc-footer {
+  justify-content: space-between;
+
+  &__badge {
+    flex: 1 1 88px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  &__actions { display: flex; gap: 6px; }
+}
+
+.bc-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }

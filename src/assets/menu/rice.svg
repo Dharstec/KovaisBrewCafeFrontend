@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="plate" x2=".7" y2="1"><stop offset="0%" stop-color="#fffbeb"/><stop offset="33%" stop-color="#fff4d8"/><stop offset="67%" stop-color="#d1c3a7"/><stop offset="100%" stop-color="#a99276"/></linearGradient>
+    <linearGradient id="glaze" x2=".7" y2="1"><stop offset="0%" stop-color="#c4b695"/><stop offset="50%" stop-color="#e3d6ba"/><stop offset="100%" stop-color="#fff9e4"/></linearGradient>
+    <linearGradient id="bowl" x2=".7" y2="1"><stop offset="0%" stop-color="#e46b38"/><stop offset="50%" stop-color="#bc3824"/><stop offset="100%" stop-color="#75241c"/></linearGradient>
+    <linearGradient id="grain" x2=".7" y2="1"><stop offset="0%" stop-color="#fff9be"/><stop offset="50%" stop-color="#ffd981"/><stop offset="100%" stop-color="#d68c38"/></linearGradient>
+    <linearGradient id="peas" x2=".7" y2="1"><stop offset="0%" stop-color="#cedf53"/><stop offset="50%" stop-color="#8cbc33"/><stop offset="100%" stop-color="#348532"/></linearGradient>
+    <linearGradient id="leaf" x2=".7" y2="1"><stop offset="0%" stop-color="#b7d74e"/><stop offset="50%" stop-color="#6caa33"/><stop offset="100%" stop-color="#3b7827"/></linearGradient>
+  </defs>
+  <ellipse cx="50" cy="87" rx="29" ry="5" fill="#512614" opacity=".15"/>
+  <g stroke="#623920" stroke-width="1.6">
+    <path d="M32 77Q32 89 50 89Q68 89 68 77Z" fill="url(#plate)"/>
+    <path d="M8 47C11 96 88 96 92 47" fill="url(#bowl)"/>
+    <path d="M14 61C22 85 78 85 86 61M12 57Q50 81 88 57" stroke="#f7be76" stroke-width="2.5"/>
+    <ellipse cx="50" cy="45" rx="43" ry="16" fill="url(#plate)"/>
+    <ellipse cx="50" cy="46" rx="39" ry="11.5" fill="url(#glaze)"/>
+    <path d="M12 42Q31 7 61 21Q80 24 88 46Q61 69 14 49Z" fill="url(#grain)" stroke="#bc7e35"/>
+    <g stroke="#ba7d3c" stroke-width=".8"><ellipse cx="36" cy="22" rx="5" ry="2.6" transform="rotate(-60 36 22)" fill="url(#grain)"/>
+    <ellipse cx="43" cy="23" rx="5" ry="2.6" transform="rotate(-28 43 23)" fill="url(#grain)"/>
+    <ellipse cx="50" cy="24" rx="3" ry="3" transform="rotate(4 50 24)" fill="url(#peas)"/>
+    <ellipse cx="57" cy="25" rx="5" ry="2.6" transform="rotate(36 57 25)" fill="url(#grain)"/>
+    <ellipse cx="64" cy="22" rx="5" ry="2.6" transform="rotate(-52 64 22)" fill="url(#grain)"/>
+    <ellipse cx="29" cy="28" rx="5" ry="2.6" transform="rotate(-10 29 28)" fill="url(#grain)"/>
+    <ellipse cx="36" cy="28" rx="5" ry="2.6" transform="rotate(22 36 28)" fill="url(#grain)"/>
+    <ellipse cx="43" cy="28" rx="5" ry="2.6" transform="rotate(54 43 28)" fill="url(#grain)"/>
+    <ellipse cx="50" cy="28" rx="5" ry="2.6" transform="rotate(-34 50 28)" fill="url(#grain)"/>
+    <ellipse cx="57" cy="28" rx="5" ry="2.6" transform="rotate(-2 57 28)" fill="url(#grain)"/>
+    <ellipse cx="64" cy="28" rx="3" ry="3" transform="rotate(30 64 28)" fill="url(#peas)"/>
+    <ellipse cx="71" cy="28" rx="5" ry="2.6" transform="rotate(-58 71 28)" fill="url(#grain)"/>
+    <ellipse cx="22" cy="34" rx="5" ry="2.6" transform="rotate(40 22 34)" fill="url(#grain)"/>
+    <ellipse cx="29" cy="37" rx="5" ry="2.6" transform="rotate(-48 29 37)" fill="url(#grain)"/>
+    <ellipse cx="36" cy="36" rx="5" ry="2.6" transform="rotate(-16 36 36)" fill="url(#grain)"/>
+    <ellipse cx="43" cy="35" rx="5" ry="2.6" transform="rotate(16 43 35)" fill="url(#grain)"/>
+    <ellipse cx="50" cy="34" rx="5" ry="2.6" transform="rotate(48 50 34)" fill="url(#grain)"/>
+    <ellipse cx="57" cy="37" rx="5" ry="2.6" transform="rotate(-40 57 37)" fill="url(#grain)"/>
+    <ellipse cx="64" cy="36" rx="5" ry="2.6" transform="rotate(-8 64 36)" fill="url(#grain)"/>
+    <ellipse cx="71" cy="35" rx="5" ry="2.6" transform="rotate(24 71 35)" fill="url(#grain)"/>
+    <ellipse cx="78" cy="34" rx="3" ry="3" transform="rotate(56 78 34)" fill="url(#peas)"/>
+    <ellipse cx="15" cy="40" rx="5" ry="2.6" transform="rotate(-30 15 40)" fill="url(#grain)"/>
+    <ellipse cx="22" cy="42" rx="5" ry="2.6" transform="rotate(2 22 42)" fill="#e45d13"/>
+    <ellipse cx="29" cy="40" rx="5" ry="2.6" transform="rotate(34 29 40)" fill="url(#grain)"/>
+    <ellipse cx="36" cy="42" rx="5" ry="2.6" transform="rotate(-54 36 42)" fill="url(#grain)"/>
+    <ellipse cx="43" cy="40" rx="5" ry="2.6" transform="rotate(-22 43 40)" fill="url(#grain)"/>
+    <ellipse cx="50" cy="42" rx="5" ry="2.6" transform="rotate(10 50 42)" fill="url(#grain)"/>
+    <ellipse cx="57" cy="40" rx="5" ry="2.6" transform="rotate(42 57 40)" fill="url(#grain)"/>
+    <ellipse cx="64" cy="42" rx="5" ry="2.6" transform="rotate(-46 64 42)" fill="url(#grain)"/>
+    <ellipse cx="71" cy="40" rx="5" ry="2.6" transform="rotate(-14 71 40)" fill="url(#grain)"/>
+    <ellipse cx="78" cy="42" rx="5" ry="2.6" transform="rotate(18 78 42)" fill="url(#grain)"/>
+    <ellipse cx="85" cy="40" rx="5" ry="2.6" transform="rotate(50 85 40)" fill="url(#grain)"/>
+    <ellipse cx="18.5" cy="46" rx="5" ry="2.6" transform="rotate(20 18.5 46)" fill="url(#grain)"/>
+    <ellipse cx="25.5" cy="47" rx="3" ry="3" transform="rotate(52 25.5 47)" fill="url(#peas)"/>
+    <ellipse cx="32.5" cy="48" rx="5" ry="2.6" transform="rotate(-36 32.5 48)" fill="url(#grain)"/>
+    <ellipse cx="39.5" cy="49" rx="5" ry="2.6" transform="rotate(-4 39.5 49)" fill="url(#grain)"/>
+    <ellipse cx="46.5" cy="46" rx="5" ry="2.6" transform="rotate(28 46.5 46)" fill="#e45d13"/>
+    <ellipse cx="53.5" cy="47" rx="5" ry="2.6" transform="rotate(-60 53.5 47)" fill="url(#grain)"/>
+    <ellipse cx="60.5" cy="48" rx="5" ry="2.6" transform="rotate(-28 60.5 48)" fill="url(#grain)"/>
+    <ellipse cx="67.5" cy="49" rx="5" ry="2.6" transform="rotate(4 67.5 49)" fill="url(#grain)"/>
+    <ellipse cx="74.5" cy="46" rx="5" ry="2.6" transform="rotate(36 74.5 46)" fill="url(#grain)"/>
+    <ellipse cx="81.5" cy="47" rx="5" ry="2.6" transform="rotate(-52 81.5 47)" fill="url(#grain)"/>
+    <ellipse cx="29" cy="52" rx="5" ry="2.6" transform="rotate(-50 29 52)" fill="url(#grain)"/>
+    <ellipse cx="36" cy="52" rx="5" ry="2.6" transform="rotate(-18 36 52)" fill="url(#grain)"/>
+    <ellipse cx="43" cy="52" rx="5" ry="2.6" transform="rotate(14 43 52)" fill="url(#grain)"/>
+    <ellipse cx="50" cy="52" rx="5" ry="2.6" transform="rotate(46 50 52)" fill="url(#grain)"/>
+    <ellipse cx="57" cy="52" rx="3" ry="3" transform="rotate(-42 57 52)" fill="url(#peas)"/>
+    <ellipse cx="64" cy="52" rx="5" ry="2.6" transform="rotate(-10 64 52)" fill="url(#grain)"/>
+    <ellipse cx="71" cy="52" rx="5" ry="2.6" transform="rotate(22 71 52)" fill="url(#grain)"/></g>
+    <path d="M62 31Q47 36 42 23Q40 18 46 21L63 24Q75 37 62 31ZM21 53 23 45 32 48 31 57ZM64 51 79 42 83 48 70 55Z" fill="url(#leaf)" stroke="#2f661f"/>
+    <path d="M27 31 32 26M31 42l7 3M60 40l12-6M47 55l6 1M55 15l2 1" stroke="#48851e" stroke-width="4.3"/>
+    <path d="M47 26 51 28M73 31 79 34M31 35l7-1M40 52l5 1M58 44l6-2" stroke="#ef6122" stroke-width="5"/>
+    <path d="M34 31l6 1M28 53l4-1M68 37l6 1" stroke="#fff7c4" stroke-width="4"/>
+  </g>
+</svg>

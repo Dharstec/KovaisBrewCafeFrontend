@@ -13,11 +13,12 @@ Direct USB skips the 58 x 210 mm sheet. Setup alone uses no paper.
    verified portable copy from nodejs.org. Type Y if you want it.
    If asked, press Enter for https://kovaisbrewcafe.com or paste your
    own billing site address. Only allow a site you trust.
-2. In the Chrome or Edge profile you use for billing, open Completed
-   and click Use AT POS USB. Allow local network access for the billing
-   site if asked. Look for Direct USB and POS-58-Series. You are done.
-3. If a bill is already waiting, Use USB & print bill saves the setting
-   and sends that one receipt. Skip printing leaves it in Completed.
+2. In the Chrome or Edge profile you use for billing, open Settings >
+   Printer. Click Use AT POS USB. Allow local network access for the
+   billing site if asked. Check that Active for billing shows Direct
+   USB and the printer name.
+3. If a bill is already waiting, Print directly saves the setting and
+   sends that one receipt. Skip printing leaves it in Completed.
    If Chrome still opens its print window, cancel and check the active
    printer on that PC before using more paper.
 
@@ -79,7 +80,7 @@ Optional check for a gap between two bills
    USB B. Each label is a separate Windows job. The app sends zero
    extra lines between them. Three lines after B reveal both labels.
 3. Touching labels mean direct USB can print close together. Select
-   Use AT POS USB in the app. The check does not change your settings.
+   Use AT POS USB in Settings > Printer. The check saves no changes.
    If a large gap remains, keep the strip for printer support. Check
    the Windows queue and the printer's feed settings before printing
    more bills. If a label is missing, check for pending jobs first.

@@ -2,11 +2,19 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <title>Kovais Brew Cafe</title>
+    <title>Kovai’s Brew Café</title>
     <base href="/">
     <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-    <link rel="icon" type="image/x-icon" href="assets/cafe_logo.webp">
-    <meta name="theme-color" content="#ff7a18">
+    <link rel="icon" type="image/svg+xml" href="assets/brew-mark.svg">
+    <meta name="theme-color" content="#103f34">
+    <!-- Paint the saved theme before Angular starts, including on a slow till. -->
+    <script>
+      try {
+        const mode = localStorage.getItem('kb_appearance');
+        const dark = mode === 'dark' || (mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch {}
+    </script>
   </head>
   <body>
     <app-root></app-root>

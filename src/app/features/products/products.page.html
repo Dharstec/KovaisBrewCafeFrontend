@@ -4,10 +4,9 @@
   <div class="ui-page-head">
     <div>
       <h1>Menu</h1>
-      <p>What the counter sells: items, prices, shortcut codes, add-ons and categories.</p>
+      <p>Manage prices, availability and add-ons for billing.</p>
     </div>
     <div class="ui-actions" *ngIf="canEdit">
-      <button class="btn btn-outline" *ngIf="tab === 'items'" (click)="setTab('categories')">Categories</button>
       <button class="btn btn-primary" (click)="openCreate()">+ Add item</button>
     </div>
   </div>
@@ -52,13 +51,15 @@
           <tr *ngFor="let p of products; trackBy: trackById" [class.row-off]="!p.is_available">
             <td class="cell-main">
               <div class="item-cell">
-                <img *ngIf="p.image_url" [src]="p.image_url" alt="" loading="lazy" class="item-thumb" />
-                <span *ngIf="!p.image_url" class="item-thumb item-thumb--blank">{{ p.name.charAt(0) }}</span>
+                @if (p.image_url || (p.name | menuArt); as image) {
+                  <img [src]="image" alt="" loading="lazy" class="item-thumb" />
+                } @else {
+                  <span class="item-thumb item-thumb--blank">{{ p.name.charAt(0) }}</span>
+                }
                 <div>
                   <div class="item-name">{{ p.name }}</div>
                   <div class="item-flags">
                     <span class="ui-badge" *ngIf="!p.is_sellable" title="Hidden from the billing screen">Not on billing</span>
-                    <span class="ui-badge ui-badge--purple" *ngIf="p.is_manual_price">Price typed at counter</span>
                   </div>
                 </div>
               </div>

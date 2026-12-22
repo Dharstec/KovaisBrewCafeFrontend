@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="plate" x2=".7" y2="1"><stop offset="0%" stop-color="#fffbeb"/><stop offset="33%" stop-color="#fff4d8"/><stop offset="67%" stop-color="#d1c3a7"/><stop offset="100%" stop-color="#a99276"/></linearGradient>
+    <linearGradient id="glaze" x2=".7" y2="1"><stop offset="0%" stop-color="#c4b695"/><stop offset="50%" stop-color="#e3d6ba"/><stop offset="100%" stop-color="#fff9e4"/></linearGradient>
+    <linearGradient id="brew" x2=".7" y2="1"><stop offset="0%" stop-color="#5e301e"/><stop offset="50%" stop-color="#8c4220"/><stop offset="100%" stop-color="#c37739"/></linearGradient>
+  </defs>
+  <ellipse cx="52" cy="84" rx="38" ry="6" fill="#512614" opacity=".15"/>
+  <g stroke="#623920" stroke-width="1.6">
+    <ellipse cx="50" cy="75" rx="44" ry="13" fill="#b7a081"/>
+    <ellipse cx="50" cy="72" rx="45" ry="13" fill="url(#plate)"/>
+    <ellipse cx="50" cy="72" rx="40" ry="10" stroke="#e7d5b9" fill="url(#glaze)"/>
+    <ellipse cx="49" cy="72" rx="32" ry="8" stroke="none" fill="#874020" opacity=".2"/>
+    <path fill="url(#plate)" fill-rule="evenodd" d="M72 36C105 22 101 61 70 62L65 55Q68 44 72 36ZM76 42Q89 37 87 45Q84 53 73 54Z"/>
+    <path d="M29 65Q29 73 34 75Q44 78 58 75Q64 73 63 65" fill="url(#glaze)"/>
+    <path d="M12 34C12 58 24 72 45 72C67 72 79 57 79 34" fill="url(#plate)"/>
+    <path d="M18 44Q21 56 31 61" stroke="#fffced" stroke-width="3.5"/>
+    <ellipse cx="45.5" cy="34" rx="33.5" ry="16" fill="#fff5d9"/>
+    <ellipse cx="45.5" cy="34" rx="30" ry="13" fill="url(#brew)"/>
+    <ellipse cx="45.5" cy="34" rx="27.5" ry="11.7" stroke="#df9857" stroke-width="1.4"/>
+    <path d="M46 45C35 41 24 36 26 31Q31 25 42 30C35 30 31 32 32 34Q34 38 44 40Q33 34 38 32Q42 31 45 36Q48 31 53 31Q60 33 47 40C61 35 63 30 51 29C66 24 74 34 46 45Z" fill="#fff2ca" stroke="none"/>
+    <path d="M40 27Q38 24 45 26Q53 22 51 27L45 32Z" fill="#fff2ca" stroke="none"/>
+    <path d="M41 27Q45 25 48 28" stroke="#fff2ca"/>
+    <path d="M24 40Q20 37 20 34" stroke="#ffdb9a"/>
+  </g>
+</svg>

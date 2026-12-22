@@ -1,225 +1,109 @@
 <header class="topbar">
-
-  <!-- ── Brand ── -->
+  <button class="menu-btn" (click)="drawer.showModal()" aria-label="Open menu" aria-haspopup="dialog">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+  </button>
   <div class="brand">
-    <div class="brand-mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M9 5V2m5 3V2M4 8h16v3H4zM6 11l1.5 11h9L18 11m-8 3 .5 5m3-5-.5 5"/>
-      </svg>
-    </div>
-    <div class="brand-text">
-      <span class="brand-name">Kovai's Brew Café</span>
-      <span class="brand-sub">{{ isAdmin ? 'Admin Portal' : 'POS System' }}</span>
-    </div>
+    <img src="assets/brew-mark.svg" alt="" width="36" height="40">
+    <span>Kovai’s Brew<span class="full-name"> Café</span></span>
   </div>
-
-  <!-- ── Desktop Nav ── -->
-  <nav class="nav-desktop">
-    <a *ngIf="menu.Billing" routerLink="/dashboard" routerLinkActive="active"
-       [routerLinkActiveOptions]="{ exact: true }">
-      <svg viewBox="0 0 24 24"><rect x="3" y="13" width="4" height="8" rx="1"/><rect x="10" y="9" width="4" height="12" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>
-      Dashboard
-    </a>
-    <a *ngIf="menu.Billing" routerLink="/billing" routerLinkActive="active">
-      <svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-      Billing
-    </a>
-    <a *ngIf="menu.Billing" routerLink="/pending" routerLinkActive="active">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-      Pending
-    </a>
-    <a *ngIf="menu.Billing" routerLink="/completed" routerLinkActive="active">
-      <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
-      Completed
-    </a>
-    <a *ngIf="menu.Material" routerLink="/products" routerLinkActive="active">
-      <svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/></svg>
-      Menu
-    </a>
-    <a routerLink="/expenses" routerLinkActive="active">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
-      Daily Spend
-    </a>
-    <a routerLink="/day-close" routerLinkActive="active">
-      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"/></svg>
-      Day Close
-    </a>
-  </nav>
-
-  <!-- ── More dropdown (sibling to nav, NOT inside it) ── -->
-  <div class="hr-dropdown-wrap">
-    <button class="hr-trigger" [class.active]="moreOpen" [attr.aria-expanded]="moreOpen" (click)="togglePanel('moreOpen')">
-      <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
-      More
-      <svg class="chevron" [class.rotated]="moreOpen" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
-    </button>
-    <div class="hr-dropdown" *ngIf="moreOpen">
-      <a *ngIf="isManager" routerLink="/reports" routerLinkActive="active" (click)="moreOpen = false">
-        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>
-        Reports
-      </a>
-      <a *ngIf="isAdmin" routerLink="/coupons" routerLinkActive="active" (click)="moreOpen = false">
-        <svg viewBox="0 0 24 24"><path d="M20 12V8H4v4m16 0v4H4v-4m16 0H4"/><circle cx="12" cy="12" r="1"/></svg>
-        Coupons
-      </a>
-      <a *ngIf="isAdmin" routerLink="/users" routerLinkActive="active" (click)="moreOpen = false">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/><line x1="19" y1="8" x2="23" y2="8"/><line x1="21" y1="6" x2="21" y2="10"/></svg>
-        Users &amp; Roles
-      </a>
-      <a routerLink="/settings" routerLinkActive="active" (click)="moreOpen = false">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
-        Settings &amp; Printer
-      </a>
-    </div>
-  </div>
-
-  <!-- ── Right Section ── -->
-  <div class="topbar-right">
-
-    <!-- Shop switcher (admins with more than one shop) -->
-    <div *ngIf="isAdmin && shops.length > 1" class="shop-switcher-wrap" (click)="$event.stopPropagation()">
-      <button type="button" class="shop-trigger" [class.active]="shopMenuOpen" (click)="togglePanel('shopMenuOpen')"
-              [title]="'Shop: ' + currentShopName + ' (click to switch)'" aria-haspopup="true" [attr.aria-expanded]="shopMenuOpen">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9h18v1.5a3 3 0 01-6 0 3 3 0 01-6 0 3 3 0 01-6 0z"/><path d="M5 13v7h14v-7"/></svg>
-        <span class="shop-name">{{ currentShopName }}</span>
-        <svg class="chevron" [class.rotated]="shopMenuOpen" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+  <nav class="nav-desktop" aria-label="Main navigation">
+    @for (link of main; track link.url) {
+      <a [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page">{{ link.label }}</a>
+    }
+    <div class="more" data-panel="more">
+      <button class="hr-trigger" [class.active]="currentSection" [attr.aria-expanded]="panel === 'more'" (click)="toggle('more')">
+        {{ currentSection || 'More' }}
+        <svg aria-hidden="true" class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
       </button>
-      <div class="shop-menu" *ngIf="shopMenuOpen">
-        <div class="shop-menu__title">Switch shop</div>
-        <button type="button" *ngFor="let s of shops" (click)="switchShop(s.id)" [class.current]="s.id === currentShopId">
-          <span>{{ s.name }}</span>
-          <svg *ngIf="s.id === currentShopId" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
-        </button>
-      </div>
-    </div>
-
-    <!-- Profile dropdown -->
-    <div class="profile-wrap" (click)="$event.stopPropagation()">
-      <button class="profile-trigger" aria-label="Account menu" [attr.aria-expanded]="profileOpen" [class.active]="profileOpen" (click)="togglePanel('profileOpen')">
-        <div class="user-avatar">{{ userInitial }}</div>
-        <div class="user-info">
-          <span class="user-name">{{ userName }}</span>
-          <span class="user-role">{{ userRole }}</span>
+      @if (panel === 'more') {
+        <div class="popup">
+          @for (link of more; track link.url) {
+            <a [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="panel=null">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path [attr.d]="link.icon"/></svg>{{ link.label }}
+            </a>
+          }
         </div>
-        <svg class="profile-chevron" [class.rotated]="profileOpen" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
-      </button>
-
-      <div class="profile-dropdown" *ngIf="profileOpen">
-        <!-- Identity block -->
-        <div class="pd-identity">
-          <div class="pd-avatar">{{ userInitial }}</div>
-          <div>
-            <div class="pd-name">{{ userName }}</div>
-            <div class="pd-role">{{ userRole }}</div>
+      }
+    </div>
+  </nav>
+  <div class="tools">
+    @if (isAdmin && shops.length > 1) {
+      <div data-panel="shop">
+        <button class="shop-trigger" (click)="toggle('shop')" [attr.aria-expanded]="panel === 'shop'"
+                [attr.aria-label]="'Switch shop, ' + currentShopName" [title]="currentShopName">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12v9h16v-9M4 3h16l2 6a3.3 3.3 0 0 1-6.7 0 3.3 3.3 0 0 1-6.6 0A3.3 3.3 0 0 1 2 9zM9 21v-6h6v6"/></svg>
+          <span class="shop-name">{{ currentShopName.split(',')[0] }}</span>
+          <svg aria-hidden="true" class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        @if (panel === 'shop') {
+          <div class="popup shop-menu">
+            <h3>Switch shop</h3>
+            @for (shop of shops; track shop.id) {
+              <button (click)="switchShop(shop.id)" [attr.aria-pressed]="shop.id === currentShopId" [class.active]="shop.id === currentShopId">
+                {{ shop.name }}
+                @if (shop.id === currentShopId) {
+                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg>
+                }
+              </button>
+            }
           </div>
-        </div>
-        <div class="pd-divider"></div>
-        <button class="pd-link" (click)="openSettings('printer')">
-          <svg viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-          Printer settings
-        </button>
-        <button class="pd-link" (click)="openSettings('account')">
-          <svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
-          Change password
-        </button>
-        <div class="pd-divider"></div>
-        <!-- Logout -->
-        <button class="pd-logout" (click)="logout()">
-          <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
-          Sign Out
-        </button>
+        }
       </div>
-    </div>
-
-    <!-- Mobile hamburger -->
-    <button class="menu-btn" (click)="togglePanel('menuOpen')" [attr.aria-expanded]="menuOpen" [attr.aria-label]="menuOpen ? 'Close menu' : 'Open menu'">
-      <span class="hamburger" [class.open]="menuOpen">
-        <span></span><span></span><span></span>
-      </span>
+    }
+    <button class="theme-toggle" (click)="theme.toggle()" [attr.aria-label]="theme.dark() ? 'Use light mode' : 'Use dark mode'"
+            [title]="theme.dark() ? 'Use light mode' : 'Use dark mode'">
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        @if (theme.dark()) {
+          <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+        } @else {
+          <path d="M21 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z"/>
+        }
+      </svg>
     </button>
-  </div>
-
-  <!-- ── Mobile Drawer ── -->
-  <div class="nav-overlay" *ngIf="menuOpen" (click)="menuOpen = false"></div>
-
-  <nav class="nav-mobile" [class.open]="menuOpen">
-
-    <div class="drawer-user">
-      <div class="drawer-avatar">{{ userInitial }}</div>
-      <div>
-        <div class="drawer-name">{{ userName }}</div>
-        <div class="drawer-role">{{ userRole }}</div>
-      </div>
-    </div>
-
-    <div class="drawer-divider"></div>
-
-    <a *ngIf="menu.Billing" routerLink="/dashboard" routerLinkActive="active"
-       [routerLinkActiveOptions]="{ exact: true }" (click)="menuOpen = false">
-      <svg viewBox="0 0 24 24"><rect x="3" y="13" width="4" height="8" rx="1"/><rect x="10" y="9" width="4" height="12" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>
-      Dashboard
-    </a>
-    <a *ngIf="menu.Billing" routerLink="/billing" routerLinkActive="active" (click)="menuOpen = false">
-      <svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-      Billing
-    </a>
-    <a *ngIf="menu.Billing" routerLink="/pending" routerLinkActive="active" (click)="menuOpen = false">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-      Pending
-    </a>
-    <a *ngIf="menu.Billing" routerLink="/completed" routerLinkActive="active" (click)="menuOpen = false">
-      <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
-      Completed
-    </a>
-    <a *ngIf="menu.Material" routerLink="/products" routerLinkActive="active" (click)="menuOpen = false">
-      <svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/></svg>
-      Menu
-    </a>
-    <a routerLink="/expenses" routerLinkActive="active" (click)="menuOpen = false">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
-      Daily Spend
-    </a>
-    <a routerLink="/day-close" routerLinkActive="active" (click)="menuOpen = false">
-      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"/></svg>
-      Day Close
-    </a>
-
-    <!-- Mobile "More" collapsible -->
-    <div class="mobile-hr-section">
-      <button class="mobile-hr-toggle" [class.open]="moreMobileOpen" (click)="toggleMoreMobile()">
-        <div class="mhr-left">
-          <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
-          More
-        </div>
-        <svg class="mhr-chevron" [class.rotated]="moreMobileOpen" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+    <div data-panel="profile">
+      <button class="profile-trigger" aria-label="Account menu" [title]="userName" [attr.aria-expanded]="panel === 'profile'" (click)="toggle('profile')">
+        <span class="avatar">{{ userName[0].toUpperCase() }}</span>
+        <span class="user-name">{{ userName.split(" ")[0] }}</span>
+        <svg aria-hidden="true" class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
       </button>
-      <div class="mobile-hr-items" [class.open]="moreMobileOpen">
-        <a *ngIf="isManager" routerLink="/reports" routerLinkActive="active" (click)="closeAll()">
-          <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>
-          Reports
-        </a>
-        <a *ngIf="isAdmin" routerLink="/coupons" routerLinkActive="active" (click)="closeAll()">
-          <svg viewBox="0 0 24 24"><path d="M20 12V8H4v4m16 0v4H4v-4m16 0H4"/><circle cx="12" cy="12" r="1"/></svg>
-          Coupons
-        </a>
-        <a *ngIf="isAdmin" routerLink="/users" routerLinkActive="active" (click)="closeAll()">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/><line x1="19" y1="8" x2="23" y2="8"/><line x1="21" y1="6" x2="21" y2="10"/></svg>
-          Users &amp; Roles
-        </a>
-        <a routerLink="/settings" routerLinkActive="active" (click)="closeAll()">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v3M12 20v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M1 12h3M20 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>
-          Settings &amp; Printer
-        </a>
-      </div>
+      @if (panel === 'profile') {
+        <div class="popup profile-dropdown">
+          <div class="identity"><strong>{{ userName }}</strong><span>{{ userRole }}</span></div>
+          <h3>Appearance</h3>
+          <div role="group" aria-label="Appearance" class="modes">
+            @for (mode of appearances; track mode) {
+              <button (click)="theme.select(mode)" [attr.aria-pressed]="theme.choice() === mode">{{ mode }}</button>
+            }
+          </div>
+          <a routerLink="/settings" [queryParams]="{ tab: 'printer' }" (click)="panel = null">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6z"/></svg>
+            Printer settings
+          </a>
+          <a routerLink="/settings" [queryParams]="{ tab: 'account' }" (click)="panel = null">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
+            Change password
+          </a>
+          <button class="logout" (click)="logout()">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h13l-5-5m5 5-5 5"/></svg>
+            Sign out
+          </button>
+        </div>
+      }
     </div>
-
-    <div class="drawer-divider"></div>
-
-    <button class="drawer-logout" (click)="logout()">
-      <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
-      Logout
-    </button>
-
-  </nav>
-
+  </div>
 </header>
+<dialog #drawer class="nav-mobile" aria-label="Navigation" (keydown)="$event.stopPropagation()" (click)="$event.target === drawer && drawer.close()">
+  <nav aria-label="Main navigation">
+    <header>
+      <div class="brand"><img src="assets/brew-mark.svg" width="32" height="36" alt="">Kovai’s Brew Café</div>
+      <button aria-label="Close menu" (click)="drawer.close()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+    </header>
+    @for (link of allLinks; track link.url) {
+      <a [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="drawer.close()">
+        {{ link.label }}
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 7 5 5-5 5"/></svg>
+      </a>
+    }
+    <button class="logout" (click)="drawer.close(); logout()">Sign out</button>
+  </nav>
+</dialog>

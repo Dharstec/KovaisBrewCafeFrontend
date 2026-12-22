@@ -1,0 +1,104 @@
+<main class="auth-layout">
+  <div class="auth-brand">
+    <img src="assets/brew-mark.svg" alt="" width="38" height="38">
+    <span>Kovai’s Brew Café</span>
+  </div>
+  <button class="auth-theme" type="button" (click)="theme.toggle()"
+          [attr.aria-label]="theme.dark() ? 'Switch to light mode' : 'Switch to dark mode'"
+          [title]="theme.dark() ? 'Switch to light mode' : 'Switch to dark mode'">
+    <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"
+         stroke-linecap="round" fill="none" aria-hidden="true">
+      @if (theme.dark()) {
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>
+      } @else {
+        <path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z"/>
+      }
+    </svg>
+  </button>
+
+  <div class="shopfront" aria-hidden="true">
+    <!-- The shopfront is decorative. Keep the actual brand and controls in HTML. -->
+    <svg viewBox="0 0 560 432" fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true">
+      <defs>
+        <g id="awning">
+          <path d="M70 116h28l-13 51v10a15 15 0 0 1-30 0v-10Z" fill="#f6e9c9"/>
+          <path d="M126 116h28l-9 51v10a15 15 0 0 1-30 0v-10Z" fill="#f6e9c9"/>
+          <path d="M182 116h28l-5 51v10a15 15 0 0 1-30 0v-10Z" fill="#f6e9c9"/>
+          <path d="M238 116h28l-1 51v10a15 15 0 0 1-30 0v-10Z" fill="#f6e9c9"/>
+        </g>
+        <g id="pendant">
+          <path d="M0 192v31" />
+          <circle cy="238" r="7" class="gold"/>
+          <path d="M-18 237 0 220l18 17Z" fill="#163d32"/>
+        </g>
+        <g id="chair">
+          <path d="M-3 0h36a4 4 0 0 1 0 8H-3a4 4 0 0 1 0-8Z" fill="#1a493e"/>
+          <path d="m0 8-6 43M29 8l6 43M-4 34h36M6 8l-4 43M24 8l4 43"/>
+        </g>
+        <g id="mug">
+          <path d="M0 0h19v6a9.5 8 0 0 1-19 0Z" fill="#f6e9c9"/>
+          <path d="M19 2q10 0 2 7h-3M-4 14h28"/>
+        </g>
+        <g id="leaves" fill="#397a5b">
+          <path d="M0 0Q-32-13-19-73-1-56 0 0Z"/>
+          <path d="M0 0Q-6-85 24-98 25-24 0 0ZM0 0q-43-8-49-48Q-8-40 0 0Z"/>
+          <path d="M0 0q12-49 42-54Q38-16 0 0ZM0 0q24-26 54-23Q33 2 0 0Z"/>
+        </g>
+      </defs>
+
+      <!-- Frame, sign and window -->
+      <path d="M74 383V42h412v341Z" fill="#235744"/>
+      <path d="M64 42V31h432v11ZM71 26h418M81 20h398"/>
+      <path d="M83 50h394v58H83z" fill="#153e34"/>
+      <text x="280" y="89" font-family="Georgia, serif" font-size="28" fill="#f6e9c9"
+            text-anchor="middle" stroke="none" letter-spacing="-1">Kovai’s Brew Café</text>
+      <path d="M105 79h42m265 0h42" stroke="#e5b868"/>
+      <path d="m158 79 5-5 5 5-5 5Zm234 0 5-5 5 5-5 5Z" class="gold"/>
+      <path d="M92 168h218v143H92ZM324 168h143v215H324Z" fill="#0c3027"/>
+      <path d="M84 311h232v9H84ZM93 330h216v42H93ZM337 184v199m116-199v199"/>
+      <path d="M347 196h96v128h-96ZM347 335h96v37h-96Z" fill="#1d4638"/>
+      <path d="M385 205v100m9-100v100M432 264v28"/>
+      <path d="m352 250 25-26m-25 36 25-26m27 67 22-22m-22 32 16-16" opacity=".45"/>
+      <path d="M92 297h218v14H92Z" fill="#346750"/>
+      <use href="#pendant" x="149"/>
+      <use href="#pendant" x="249"/>
+      <path d="M201 192v105"/>
+      <path d="M222 297v-32h67v32Zm0-23h67M231 275v8m9-8v8m32-8v8m9-8v8"/>
+      <path d="M231 261h16m2 0h16m2 0h16"/>
+      <use href="#mug" transform="translate(243 285) scale(.8)"/>
+      <path d="M119 295v-5h61v5M123 290a26 24 0 0 1 53 0M149 267v-5"/>
+      <path d="M130 289q8-17 19 0m1 0q8-17 19 0" class="gold"/>
+
+      <!-- Striped canopy -->
+      <path d="M70 116h420l15 51v10a15 15 0 0 1-30 0a15 15 0 0 1-30 0a15 15 0 0 1-30 0a15 15 0 0 1-30 0a15 15 0 0 1-30 0a15 15 0 0 1-30 0a15 15 0 0 1-30 0a15 15 0 0 1-30 0a15 15 0 0 1-30 0a15 15 0 0 1-30 0a15 15 0 0 1-30 0a15 15 0 0 1-30 0a15 15 0 0 1-30 0a15 15 0 0 1-30 0a15 15 0 0 1-30 0v-10Z" fill="#153e34"/>
+      <use href="#awning"/>
+      <use href="#awning" transform="translate(560 0) scale(-1 1)"/>
+      <path d="M55 167h450M70 115h420" stroke="#bcaa89"/>
+
+      <!-- Pavement, table and chalkboard -->
+      <path d="M35 383h477M59 390h125m66 0h213M153 404h212M36 409h42m400-10h44"/>
+      <path d="M328 383h134v7H328Z"/>
+      <path d="M41 330h113a4 4 0 1 1 0 8H41a4 4 0 1 1 0-8Z" fill="#184839"/>
+      <path d="M95 338v41H74m27-41v41h19"/>
+      <use href="#chair" x="26" y="346"/>
+      <use href="#chair" x="146" y="346"/>
+      <use href="#mug" x="74" y="316"/>
+      <path d="M79 310c-7-8 8-11 1-21m7 21c-4-5 6-9 2-15"/>
+      <path d="m241 394 12-78h57l10 78h-8l-2-12h-9l-2 12h-7l1-9h-44l-1 9Z" fill="#1b4638"/>
+      <path d="M257 323h45l-8 54h-45Z" fill="#102f25"/>
+      <path d="M265 334h25m-30 10h30m-31 7h18m8 0h4m-31 7h20m6 0h4m-31 7h17m9 0h4" opacity=".8"/>
+      <use href="#leaves" x="480" y="341"/>
+      <path d="M452 341h56l-6 50h-44Z" fill="#164234"/>
+      <path d="M449 340h62v8h-62Z" class="gold"/>
+      <path d="m466 354 3 32m11-32v32m14-32-3 32" opacity=".65"/>
+    </svg>
+  </div>
+
+  <section class="auth-form">
+    <ng-content></ng-content>
+  </section>
+
+  <footer>© {{ year }} Kovai’s Brew Café <span>·</span> Powered by Gokul</footer>
+</main>

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="plate" x2=".7" y2="1"><stop offset="0%" stop-color="#fffbeb"/><stop offset="33%" stop-color="#fff4d8"/><stop offset="67%" stop-color="#d1c3a7"/><stop offset="100%" stop-color="#a99276"/></linearGradient>
+    <linearGradient id="glaze" x2=".7" y2="1"><stop offset="0%" stop-color="#c4b695"/><stop offset="50%" stop-color="#e3d6ba"/><stop offset="100%" stop-color="#fff9e4"/></linearGradient>
+    <linearGradient id="bowl" x2=".7" y2="1"><stop offset="0%" stop-color="#e46b38"/><stop offset="50%" stop-color="#bc3824"/><stop offset="100%" stop-color="#75241c"/></linearGradient>
+    <linearGradient id="sauce" x2=".7" y2="1"><stop offset="0%" stop-color="#ff9951"/><stop offset="33%" stop-color="#cf4814"/><stop offset="67%" stop-color="#8e1805"/><stop offset="100%" stop-color="#4f1d10"/></linearGradient>
+    <linearGradient id="leaf" x2=".7" y2="1"><stop offset="0%" stop-color="#b7d74e"/><stop offset="50%" stop-color="#6caa33"/><stop offset="100%" stop-color="#3b7827"/></linearGradient>
+  </defs>
+  <ellipse cx="50" cy="87" rx="29" ry="5" fill="#512614" opacity=".15"/>
+  <g stroke="#623920" stroke-width="1.6">
+    <path d="M32 77Q32 89 50 89Q68 89 68 77Z" fill="url(#plate)"/>
+    <path d="M8 47C11 96 88 96 92 47" fill="url(#bowl)"/>
+    <path d="M14 61C22 85 78 85 86 61M12 57Q50 81 88 57" stroke="#f7be76" stroke-width="2.5"/>
+    <ellipse cx="50" cy="45" rx="43" ry="16" fill="url(#plate)"/>
+    <ellipse cx="50" cy="46" rx="39" ry="11.5" fill="url(#glaze)"/><ellipse cx="50" cy="46" rx="38" ry="11" fill="#8a290b"/>
+    <g transform="translate(32 34) rotate(-20)">
+    <path d="M-13 1Q-15-5-7-10Q0-15 9-8Q16-4 11 5Q11 11 2 11Q-12 12-13 1Z" fill="url(#sauce)" stroke="#772716"/>
+    <path d="M-9-2Q-5-9 0-8M3 1 6-3" stroke="#ffb068" stroke-width="2.8"/>
+    <path d="M-4 3Q1 6 5 3" stroke="#7b280a" stroke-width="2.6"/>
+    </g>
+    <g transform="translate(52 27) rotate(-4)">
+    <path d="M-13 1Q-15-5-7-10Q0-15 9-8Q16-4 11 5Q11 11 2 11Q-12 12-13 1Z" fill="url(#sauce)" stroke="#772716"/>
+    <path d="M-9-2Q-5-9 0-8M3 1 6-3" stroke="#ffb068" stroke-width="2.8"/>
+    <path d="M-4 3Q1 6 5 3" stroke="#7b280a" stroke-width="2.6"/>
+    </g>
+    <g transform="translate(69 32) rotate(12)">
+    <path d="M-13 1Q-15-5-7-10Q0-15 9-8Q16-4 11 5Q11 11 2 11Q-12 12-13 1Z" fill="url(#sauce)" stroke="#772716"/>
+    <path d="M-9-2Q-5-9 0-8M3 1 6-3" stroke="#ffb068" stroke-width="2.8"/>
+    <path d="M-4 3Q1 6 5 3" stroke="#7b280a" stroke-width="2.6"/>
+    </g>
+    <g transform="translate(22 44) rotate(28)">
+    <path d="M-13 1Q-15-5-7-10Q0-15 9-8Q16-4 11 5Q11 11 2 11Q-12 12-13 1Z" fill="url(#sauce)" stroke="#772716"/>
+    <path d="M-9-2Q-5-9 0-8M3 1 6-3" stroke="#ffb068" stroke-width="2.8"/>
+    <path d="M-4 3Q1 6 5 3" stroke="#7b280a" stroke-width="2.6"/>
+    </g>
+    <g transform="translate(44 43) rotate(44)">
+    <path d="M-13 1Q-15-5-7-10Q0-15 9-8Q16-4 11 5Q11 11 2 11Q-12 12-13 1Z" fill="url(#sauce)" stroke="#772716"/>
+    <path d="M-9-2Q-5-9 0-8M3 1 6-3" stroke="#ffb068" stroke-width="2.8"/>
+    <path d="M-4 3Q1 6 5 3" stroke="#7b280a" stroke-width="2.6"/>
+    </g>
+    <g transform="translate(76 44) rotate(60)">
+    <path d="M-13 1Q-15-5-7-10Q0-15 9-8Q16-4 11 5Q11 11 2 11Q-12 12-13 1Z" fill="url(#sauce)" stroke="#772716"/>
+    <path d="M-9-2Q-5-9 0-8M3 1 6-3" stroke="#ffb068" stroke-width="2.8"/>
+    <path d="M-4 3Q1 6 5 3" stroke="#7b280a" stroke-width="2.6"/>
+    </g>
+    <g transform="translate(59 47) rotate(76)">
+    <path d="M-13 1Q-15-5-7-10Q0-15 9-8Q16-4 11 5Q11 11 2 11Q-12 12-13 1Z" fill="url(#sauce)" stroke="#772716"/>
+    <path d="M-9-2Q-5-9 0-8M3 1 6-3" stroke="#ffb068" stroke-width="2.8"/>
+    <path d="M-4 3Q1 6 5 3" stroke="#7b280a" stroke-width="2.6"/>
+    </g>
+    <path d="M62 31Q47 36 42 23Q40 18 46 21L63 24Q75 37 62 31ZM21 53 23 45 32 48 31 57ZM64 51 79 42 83 48 70 55Z" fill="url(#leaf)" stroke="#2f661f"/>
+    <path d="M27 31 32 26M31 42l7 3M60 40l12-6M47 55l6 1M55 15l2 1" stroke="#48851e" stroke-width="4.3"/>
+    <path d="M19 37Q26 43 33 32M41 41q4-7 18-5M66 47q7-7 15-9" stroke="#f4c8ca" stroke-width="3.1"/>
+    <path d="M32 28h1M49 22l2 1M39 47h1M74 30l1 1m-21 14h1" stroke="#ffe89f" stroke-width="2.8"/>
+  </g>
+</svg>

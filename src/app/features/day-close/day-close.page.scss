@@ -1,6 +1,7 @@
 /* Day close. Layout, tiles, tables and cards come from the shared ui-* classes in styles.css. */
 
 .date-input { width: 160px; }
+.ui-actions .btn-sm { height: 38px; width: 38px; justify-content: center; padding: 0; }
 
 .dc-status {
   padding: 10px 14px;
@@ -8,10 +9,10 @@
   font-size: 13px;
   margin-bottom: 12px;
 
-  a { font-weight: 700; color: inherit; margin-left: 4px; }
+  a { font-weight: 600; color: inherit; margin-left: 4px; }
 
-  &--closed { background: var(--color-success-bg); color: #14532d; }
-  &--warn   { background: var(--color-warn-bg); color: #78350f; }
+  &--closed { background: var(--color-success-bg); color: var(--color-success); }
+  &--warn   { background: var(--color-warn-bg); color: var(--color-warn); }
 }
 
 .dc-grid {
@@ -50,14 +51,14 @@
   > p { margin-bottom: 0; }
 }
 
-.money { font-variant-numeric: tabular-nums; font-weight: 700; }
+.money { font-variant-numeric: tabular-nums; font-weight: 600; }
 .money.big { height: 48px; font-size: 22px; }
 
 .calc {
   border: 1px solid var(--color-border);
   border-radius: 12px;
   padding: 4px 12px;
-  background: #f8fafc;
+  background: var(--surface-subtle);
 
   div {
     display: flex;
@@ -87,7 +88,7 @@
   background: none;
   color: var(--brand-dark);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   padding: 0;
 }
 
@@ -109,7 +110,7 @@
     .ui-input { height: 32px; }
   }
 
-  &__note { font-weight: 800; }
+  &__note { font-weight: 650; }
   &__sum { text-align: right; font-variant-numeric: tabular-nums; }
 
   &__foot {
@@ -127,27 +128,27 @@
   border-radius: 12px;
   text-align: center;
   font-size: 16px;
-  font-weight: 800;
-  background: #f1f5f9;
+  font-weight: 650;
+  background: var(--surface-subtle);
   color: var(--text-muted);
 
-  &--ok    { background: var(--color-success-bg); color: #166534; }
-  &--short { background: var(--color-danger-bg);  color: #b91c1c; }
-  &--over  { background: var(--color-warn-bg);    color: #92400e; }
+  &--ok    { background: var(--color-success-bg); color: var(--color-success); }
+  &--short { background: var(--color-danger-bg);  color: var(--color-danger); }
+  &--over  { background: var(--color-warn-bg);    color: var(--color-warn); }
 }
 
 .close-btn { width: 100%; }
 
 .sec-title {
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 650;
   margin: 24px 0 8px;
 }
 
 .clickable { cursor: pointer; }
 .current td { background: var(--brand-light) !important; }
-.neg { color: var(--color-danger); font-weight: 700; }
-.pos { color: var(--color-warn); font-weight: 700; }
+.neg { color: var(--color-danger); font-weight: 600; }
+.pos { color: var(--color-warn); font-weight: 600; }
 .small { font-size: 11px; }
 .ui-empty.small { padding: 12px; font-size: 13px; }
 .notes { max-width: 240px; white-space: normal; color: var(--text-muted); }
@@ -161,6 +162,7 @@
   .dc-report .ui-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ui-actions { flex: 1 1 100%; }
   .date-input { flex: 1; min-width: 130px; }
+  .ui-actions .btn:last-child { flex: 1 1 auto; justify-content: center; }
   .counter { padding-inline: 8px; }
   .counter__row { grid-template-columns: 46px 10px minmax(0, 1fr) 78px; }
   .counter__sum, .notes { overflow-wrap: anywhere; }

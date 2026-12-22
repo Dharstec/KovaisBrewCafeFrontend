@@ -6,7 +6,7 @@ import { DayCloseApi, DayClosing, DayView } from '../../core/api/day-close.api';
 import { AuthApi } from '../../core/api/auth.api';
 import { apiErrorCode, apiErrorMessage } from '../../core/api/api-error';
 import { ToastService } from '../../core/services/toast.service';
-import { ReceiptPrintService } from '../../core/services/receipt-print.service';
+import { printErrorMessage, ReceiptPrintService } from '../../core/services/receipt-print.service';
 import { PrintDoc, PrintDocRow } from '../../core/services/printer.service';
 import { ORDER_TYPE_LABEL, OrderType } from '../../core/models/bill.model';
 import { addDays, localDateStr } from '../../core/utils/date';
@@ -212,7 +212,7 @@ export class DayClosePage implements OnInit {
     try {
       await this.receiptPrint.printDoc(this.buildZ(v));
     } catch (e) {
-      this.toast.error('Print failed', apiErrorMessage(e, 'Could not print the report.'));
+      this.toast.error('Print failed', printErrorMessage(e));
     } finally {
       this.printing = false;
     }

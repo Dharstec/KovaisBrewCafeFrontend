@@ -9,6 +9,22 @@ import { PrinterSettings, PrinterSettingsService } from './printer-settings.serv
 import { ShopProfileService } from './shop-profile.service';
 import { BridgePrinter, isPos58Usb, pos58Settings, printerFault } from './pos58';
 
+/** Keep Windows queue names and raw service responses inside Printer settings. */
+export function printErrorMessage(error: unknown, fallback = 'Check the print queue before retrying.'): string {
+  const message = error instanceof Error ? error.message : '';
+  if (/paper\s*out|out of paper/i.test(message)) return 'Load a new paper roll and check the print queue.';
+  if (/paper\s*jam/i.test(message)) return 'Clear the paper jam and check the print queue.';
+  if (/door\s*open/i.test(message)) return 'Close the printer cover and check the print queue.';
+  if (/offline/i.test(message)) return 'The printer is offline. Check the power and connection.';
+  if (/paused/i.test(message)) return 'Printing is paused. Resume the print queue.';
+  if (/wait for USB setup/i.test(message)) return 'Wait for printer setup to finish.';
+  if (/finish choosing a printer/i.test(message)) return 'Choose how to print the previous bill first.';
+  if (/settings changed|choose the receipt printer|Android only|unknown print method/i.test(message)) {
+    return 'Check the print method in Printer settings.';
+  }
+  return fallback;
+}
+
 /** A bill from the API, in the shape the receipt is built from. */
 export function billToReceiptSource(bill: Bill, duplicate = false): ReceiptSource {
   return {

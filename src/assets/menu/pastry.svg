@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="dough" x2=".7" y2="1"><stop offset="0%" stop-color="#ffe8a0"/><stop offset="33%" stop-color="#ffcb52"/><stop offset="67%" stop-color="#ec7a19"/><stop offset="100%" stop-color="#aa3a0c"/></linearGradient>
+    <linearGradient id="pie" x2=".7" y2="1"><stop offset="0%" stop-color="#fff9db"/><stop offset="50%" stop-color="#fadd94"/><stop offset="100%" stop-color="#d99035"/></linearGradient>
+  </defs>
+  <ellipse cx="48" cy="81" rx="32" ry="5" fill="#512614" opacity=".15"/>
+  <g stroke="#623920" stroke-width="1.6">
+    <path d="M9 60Q7 46 20 39Q47 17 75 21Q87 20 91 28L87 55Q86 64 55 79Q47 85 33 79Q19 74 9 60Z" fill="url(#pie)"/>
+    <path d="M12 54 80 23 91 30 87 42 48 67Q45 75 40 71Z" fill="#963a10"/>
+    <path d="M8 48Q13 41 23 36L64 18Q72 12 82 17L92 26Q94 33 88 34L49 58Q42 67 34 62L13 56Q7 55 8 48Z" fill="url(#dough)"/>
+    <path d="M11 49Q16 47 23 49L34 54Q40 55 48 51L88 26M15 60Q27 63 37 71Q43 75 49 70L83 50M24 70Q37 73 41 79L51 76 80 57" stroke="#f7bb4f" stroke-width="3"/>
+    <path d="M22 42 31 39 45 45M37 34 46 31 58 37M53 27Q65 18 74 29" stroke="#99421b" stroke-width="3.5"/>
+    <path d="M28 36 37 35M46 28 55 28M57 21 70 20" stroke="#ffe193" stroke-width="2.5"/>
+    <path d="M55 69 66 61M67 68 82 57M17 64 34 73M80 46 89 39" stroke="#ad581e" stroke-width="2"/>
+  </g>
+</svg>

@@ -4,17 +4,18 @@
   <div class="pnd-header">
     <div class="pnd-header__left">
       <h1 class="pnd-header__title">Pending Bills</h1>
-      <p class="pnd-header__sub">Held orders — double-click a card to continue billing</p>
+      <p class="pnd-header__sub">Open a held order to continue billing.</p>
     </div>
     <div class="pnd-header__right">
-      <button class="pnd-refresh" (click)="loadBills()" [disabled]="loading" title="Refresh">⟳</button>
+      <button class="pnd-refresh" (click)="loadBills()" [disabled]="loading" title="Refresh" aria-label="Refresh held bills">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/></svg>
+      </button>
       <span class="pnd-badge">{{ bills.length }} pending</span>
     </div>
   </div>
 
   <!-- ══ SECTION TITLE ══ -->
   <div class="section-title">
-    <span class="section-title__bar"></span>
     <span class="section-title__text">Active Bills</span>
   </div>
 
@@ -79,7 +80,7 @@
   <ng-template #empty>
     <div class="empty-state">
       <div class="empty-state__icon">
-        <svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="10"/>
           <polyline points="12 6 12 12 16 14"/>
         </svg>

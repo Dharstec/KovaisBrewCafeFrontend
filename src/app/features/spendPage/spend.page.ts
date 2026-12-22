@@ -20,7 +20,8 @@ export class SpendPage implements OnInit {
   totalSpent = 0;
   rangeTotal = 0;
   totalCount = 0;
-  totalPages: number[] = [];
+  pages: number[] = [];
+  totalPages = 0;
   maxDate = '';
 
   startDate = '';
@@ -200,12 +201,12 @@ export class SpendPage implements OnInit {
   }
 
   generatePages() {
-    const pages = Math.ceil(this.totalCount / this.params.pageSize);
-    this.totalPages = Array.from({ length: pages }, (_, i) => i + 1);
+    this.totalPages = Math.ceil(this.totalCount / this.params.pageSize);
+    this.pages = Array.from({ length: this.totalPages }, (_, i) => i + 1);
   }
 
   changePage(page: number) {
-    if (page < 1 || page > this.totalPages.length) return;
+    if (page < 1 || page > this.totalPages) return;
     this.params.page = page;
     this.loadSpend();
   }

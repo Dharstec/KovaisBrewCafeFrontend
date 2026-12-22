@@ -41,9 +41,9 @@ async function start() {
   }
   console.log('Allowed POS site', origin);
   console.log('Leave this window open while billing. Close it to stop the printer service.');
-  console.log('In the same Chrome or Edge profile you use for billing, open', origin + '/completed');
+  console.log('In the same Chrome or Edge profile you use for billing, open', origin + '/settings?tab=printer');
   console.log('Click Use AT POS USB. Allow local network access if asked. Look for Direct USB.');
-  console.log('If a bill is waiting, Use USB & print bill sends that one receipt.');
+  console.log('If a bill is waiting, Print directly sends that one receipt.');
   console.log('Older app? Use Set up POS-58 USB, select Match browser receipt and Save.');
   console.log('BROWSER TEST or a Chrome print dialog means the app is still using browser printing.');
   process.env.ALLOWED_ORIGINS = origin;

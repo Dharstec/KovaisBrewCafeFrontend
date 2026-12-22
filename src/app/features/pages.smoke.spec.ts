@@ -165,8 +165,9 @@ describe('Pages render with realistic data', () => {
   const saved: Record<string, string | null> = {};
 
   beforeEach(() => {
-    for (const k of ['user', 'token', 'shop_id', 'kb_printer_settings_v1', 'kb_receipt_shop_v1']) saved[k] = localStorage.getItem(k);
+    for (const k of ['user', 'token', 'shop_id', 'kb_printer_settings_v1', 'kb_receipt_shop_v1', 'kb_menu_layout']) saved[k] = localStorage.getItem(k);
     localStorage.setItem('user', JSON.stringify({ user_id: 1, user_name: 'Admin', role_type: 'Admin', shop_id: null, menu: { side_menu: { Billing: true, Material: true } } }));
+    localStorage.removeItem('kb_menu_layout');
     localStorage.setItem('token', 'test');
     localStorage.setItem('shop_id', '1');
     // Never print paper from a test.
@@ -320,6 +321,43 @@ describe('Pages render with realistic data', () => {
     expect(c.editSplitOk).toBeTrue();
   });
 
+  it('shows the receipt switch without the configured printer name on either cashier page', async () => {
+    localStorage.setItem('kb_printer_settings_v1', JSON.stringify({
+      method: 'bridge', paper: 58, target: { type: 'system', name: 'POS-58-Series' }
+    }));
+    const { f, el, c } = await render(BillingPage);
+    expect(c.printAfter).toBeTrue();
+    expect(el.textContent).not.toMatch(/POS-58-Series|AT POS|58 mm|USB/);
+    el.querySelector<HTMLInputElement>('input[role="switch"]')!.click();
+    f.detectChanges();
+    expect(c.printAfter).toBeFalse();
+    expect(el.querySelector('.complete')!.textContent).toContain('Complete Bill');
+    const completed = await render(CompletedPage);
+    expect(completed.el.textContent).not.toMatch(/POS-58-Series|AT POS|58 mm|USB/);
+    expect(completed.el.querySelector('.btn-print')).not.toBeNull();
+  });
+
+  it('keeps USB setup off the sales screens on a Windows browser', async () => {
+    spyOnProperty(navigator, 'userAgent', 'get').and.returnValue('Windows NT 10.0');
+    localStorage.setItem('kb_printer_settings_v1', JSON.stringify({ method: 'browser', paper: 58 }));
+    const { el, c } = await render(BillingPage);
+    expect(c.receiptPrint.offerUsbSetup).toBeTrue();
+    expect(el.querySelector('app-pos58-setup')).toBeNull();
+    expect((await render(CompletedPage)).el.querySelector('app-pos58-setup')).toBeNull();
+    expect((await render(SettingsPage)).el.querySelector('app-pos58-setup')).not.toBeNull();
+  });
+
+  it('remembers compact view on the till and shows artwork only in the grid', async () => {
+    localStorage.setItem('kb_menu_layout', 'list');
+    const { el, f, c } = await render(BillingPage);
+    expect(c.listView).toBeTrue();
+    expect(el.querySelector('.prod-img')).toBeNull();
+    el.querySelector<HTMLButtonElement>('.view-switch')!.click();
+    f.detectChanges();
+    expect(localStorage.getItem('kb_menu_layout')).toBe('grid');
+    expect(el.querySelector('.illustration')?.getAttribute('src')).toContain('filter.svg');
+  });
+
   it('keeps a loaded product photo, long name, price and add button inside the tile above the next row', async () => {
     const { f, el, c } = await render(BillingPage);
     const grid = el.querySelector<HTMLElement>('.products-grid')!;
@@ -395,6 +433,19 @@ describe('Pages render with realistic data', () => {
     c.clearBill();
     expect(c.itemCount).toBe(0);
     expect(c.showCart).toBeFalse();
+  });
+
+  it('ignores a late add-on response after dismissing the selection', async () => {
+    const { c, f, el } = await render(BillingPage);
+    const item = c.products.find(p => p.has_addons)!;
+    c.addProduct(item);
+    f.detectChanges();
+    const pending = http.expectOne(r => r.url.endsWith('/products/' + item.id + '/addons'));
+    expect(el.querySelector('dialog')).not.toBeNull();
+    c.closeAddonModal();
+    pending.error(new ProgressEvent('error'));
+    await settle(f);
+    expect(c.itemCount).toBe(0);
   });
 
   it('billing takes cash with change, and a retry after a dropped connection reuses the sale id', async () => {

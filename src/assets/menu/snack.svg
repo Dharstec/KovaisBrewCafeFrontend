@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="plate" x2=".7" y2="1"><stop offset="0%" stop-color="#fffbeb"/><stop offset="33%" stop-color="#fff4d8"/><stop offset="67%" stop-color="#d1c3a7"/><stop offset="100%" stop-color="#a99276"/></linearGradient>
+    <linearGradient id="glaze" x2=".7" y2="1"><stop offset="0%" stop-color="#c4b695"/><stop offset="50%" stop-color="#e3d6ba"/><stop offset="100%" stop-color="#fff9e4"/></linearGradient>
+    <linearGradient id="dough" x2=".7" y2="1"><stop offset="0%" stop-color="#ffe8a0"/><stop offset="33%" stop-color="#ffcb52"/><stop offset="67%" stop-color="#ec7a19"/><stop offset="100%" stop-color="#aa3a0c"/></linearGradient>
+    <linearGradient id="leaf" x2=".7" y2="1"><stop offset="0%" stop-color="#b7d74e"/><stop offset="50%" stop-color="#6caa33"/><stop offset="100%" stop-color="#3b7827"/></linearGradient>
+  </defs>
+  <ellipse cx="50" cy="85" rx="37" ry="7" fill="#512614" opacity=".15"/>
+  <g stroke="#623920" stroke-width="1.6">
+    <ellipse cx="50" cy="75" rx="44" ry="13" fill="#b7a081"/>
+    <ellipse cx="50" cy="72" rx="45" ry="13" fill="url(#plate)"/>
+    <ellipse cx="50" cy="72" rx="40" ry="10" stroke="#e7d5b9" fill="url(#glaze)"/>
+    <ellipse cx="49" cy="72" rx="32" ry="8" stroke="none" fill="#874020" opacity=".2"/>
+    <path d="M34 67Q26 62 33 54L49 20Q58 6 66 22L87 56Q94 68 79 71Z" fill="url(#dough)"/>
+    <path d="M56 17C52 44 68 55 84 62L84 67 78 67Q51 48 56 17Z" fill="#a84d0f"/>
+    <path d="M64 33Q63 37 68 40M73 47l4 3" stroke="#ffd176" stroke-width="3"/>
+    <path d="M14 55 29 33Q34 24 39 34L60 67Q63 74 55 76L20 73Q6 70 14 55Z" fill="url(#dough)"/>
+    <path d="M35 31Q37 52 56 68Q60 75 54 73Q30 57 35 31Z" fill="#b44a0f"/>
+    <path d="M16 60Q29 44 32 38M25 66Q30 63 38 67" stroke="#ffda7b" stroke-width="3"/>
+    <path d="m27 53 2-1m9 9 1 .5m3-11 1 1m-18 8h.1m40-34h1" stroke="#ab530d" stroke-width="2"/>
+    <path d="M61 69Q62 82 75 83Q88 82 89 69Z" fill="url(#plate)"/>
+    <ellipse cx="75" cy="69" rx="14" ry="6" fill="url(#glaze)"/>
+    <ellipse cx="75" cy="70" rx="12" ry="4.5" fill="url(#leaf)"/>
+    <path d="m72 69 5 1" stroke="#c6d74e"/>
+  </g>
+</svg>
