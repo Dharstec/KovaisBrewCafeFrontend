@@ -59,6 +59,34 @@ describe('Windows USB receipt setup', () => {
     expect(save).toHaveBeenCalledOnceWith(settings);
   });
 
+  it('offers native Windows setup, with zero feed by default, without separate helper or Android controls', async () => {
+    Object.assign(print, { windowsApp: true, desktop: { platform: 'win32' }, offerUsbSetup: true });
+    const settings = TestBed.inject(PrinterSettingsService).value;
+    Object.assign(settings, { paper: 58, target: { type: 'system', name: '' } });
+    fixture = TestBed.createComponent(SettingsPage);
+    page = fixture.componentInstance;
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.direct-start app-pos58-setup')).toBeTruthy();
+    expect(el.textContent).not.toMatch(/Start Printer|Windows kit|RawBT|browser/i);
+    el.querySelector<HTMLButtonElement>('.method')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(print.bridgeHealth).not.toHaveBeenCalled();
+    expect(print.bridgePrinters).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('#br-url')).toBeNull();
+    expect(page.s.tearFeed).toBe(0);
+    expect(page.s.matchBrowser).toBeTrue();
+    expect(page.targetName).toBe(pos.name);
+    expect(el.querySelector('#br-name')).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
+    expect(print.printTest).not.toHaveBeenCalled();
+    page.setTarget('network');
+    fixture.detectChanges();
+    expect(el.querySelector('#br-url')).toBeTruthy();
+    expect(el.querySelector('#br-host')).toBeTruthy();
+  });
+
   it('previews unsaved settings on screen and clears the image when changing paper or print method', async () => {
     print.previewReceipt.and.resolveTo({ dots: new ImageData(384, 712), pageMm: 90.3 });
     page.onPaperChange(58);

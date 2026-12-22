@@ -67,6 +67,12 @@ footer {
   text-align: center;
   color: var(--text-muted);
   span { margin: 0 6px; }
+  div { margin-top: 4px; }
+  button {
+    display: block; margin: 6px auto 0; padding: 7px 10px; font: inherit;
+    font-weight: 600; background: transparent; border: 0; color: var(--brand-primary);
+    &:hover { text-decoration: underline; }
+  }
 }
 
 @media (max-width: 800px) {

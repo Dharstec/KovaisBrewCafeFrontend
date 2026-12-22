@@ -16,7 +16,7 @@ import { Pos58SetupComponent } from './pos58-setup.component';
           <circle cx="12" cy="12" r="9.5"/>
           <path d="m8 12 3 3 5-6"/>
         </svg>
-        <span>Bill #{{ printer.pendingBill() }} saved</span>
+        <span>{{ printer.pendingBill() === 'report' ? 'Day close report' : 'Bill #' + printer.pendingBill() + ' saved' }}</span>
         <button type="button" aria-label="Close without printing" [disabled]="printer.connectingUsb"
                 (click)="cancel()" autofocus>
           <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none"
@@ -25,26 +25,32 @@ import { Pos58SetupComponent } from './pos58-setup.component';
           </svg>
         </button>
       </header>
-      <h2 id="route-title">Print receipt</h2>
+      <h2 id="route-title">{{ printer.pendingBill() === 'report' ? 'Print report' : 'Print receipt' }}</h2>
       @if (printer.offerUsbSetup) {
-        <p>Direct printing saves paper and becomes the default on this device.</p>
+        @if (printer.windowsApp) {
+          <p>Connect the receipt printer by USB. Direct printing remembers it for the next bill and adds no extra lines.</p>
+        } @else {
+          <p>Direct printing saves paper and becomes the default on this device.</p>
+        }
         <app-pos58-setup class="primary" [printBill]="true"
                          (activated)="printer.finishPrinterChoice('usb')"></app-pos58-setup>
-        <details>
-          <summary>Set up direct printing</summary>
-          <p><a [href]="kit" download>Download the Windows kit</a> and extract all files.
-            Open <b>Start Printer.bat</b> and keep it running. Allow local network access if asked.</p>
-        </details>
+        @if (!printer.windowsApp) {
+          <details>
+            <summary>Set up direct printing</summary>
+            <p><a [href]="kit" download>Download the Windows kit</a> and extract all files.
+              Open <b>Start Printer.bat</b> and keep it running. Allow local network access if asked.</p>
+          </details>
+        }
         <button type="button" class="browser" [disabled]="printer.connectingUsb"
-                (click)="browser(remember.checked)">Print in browser</button>
+                (click)="browser(remember.checked)">{{ printer.windowsApp ? 'Use Windows print dialog' : 'Print in browser' }}</button>
         <label><input #remember type="checkbox" [disabled]="printer.connectingUsb">
-          Always print in this browser</label>
+          {{ printer.windowsApp ? 'Always use the Windows print dialog' : 'Always print in this browser' }}</label>
         @if (error) { <p role="alert">{{ error }}</p> }
         <footer>
           <button type="button" [disabled]="printer.connectingUsb" (click)="cancel()">Skip printing</button>
         </footer>
       } @else {
-        <p>Printer settings changed. Check your settings, then reprint the bill from Completed.</p>
+        <p>Printer settings changed. Check your settings before printing again.</p>
       }
     </dialog>
   `,
@@ -73,6 +79,7 @@ import { Pos58SetupComponent } from './pos58-setup.component';
     details p { border-radius: 8px; padding: 12px; background: var(--color-bg); }
     a { color: var(--brand-primary); font-weight: 600; text-decoration: underline; }
     .browser { border: 1px solid var(--color-border-md); color: var(--text-primary); }
+    app-pos58-setup + .browser { margin-top: 10px; }
     label { cursor: pointer; font-size: 13px; justify-content: center; min-height: 42px; color: var(--text-secondary); }
     input { width: 16px; height: 16px; accent-color: var(--brand-primary); }
     [role=alert] { font-size: 13px; color: var(--color-danger); }

@@ -112,6 +112,17 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* A fixed sidebar makes room for routed pages without affecting dialogs or the receipt. */
+@media screen and (min-width: 1024px) {
+  app-root:has(> app-topbar.side-layout) {
+    display: block;
+    --sidebar-width: clamp(212px, 16.5vw, 232px);
+    --topbar-height: 58px;
+    padding-left: var(--sidebar-width);
+  }
+  app-root:has(> app-topbar.side-layout.compact) { --sidebar-width: 68px; }
+}
+
 h1, h2, h3, h4, h5, h6 {
   line-height: 1.25;
   font-weight: 650;

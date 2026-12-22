@@ -6,6 +6,7 @@ import { ToastComponent } from './shared/toast/toast.component';
 import { PrintHostComponent } from './shared/print-host/print-host.component';
 import { ReceiptChoiceComponent } from './shared/receipt-choice.component';
 import { ReceiptPrintService } from './core/services/receipt-print.service';
+import { AppInstallService } from './core/services/app-install.service';
 import { ThemeService } from './core/services/theme.service';
 import { AuthApi } from './core/api/auth.api';
 
@@ -17,6 +18,7 @@ import { AuthApi } from './core/api/auth.api';
 })
 export class AppComponent {
 
+  readonly install = inject(AppInstallService);
   readonly theme = inject(ThemeService);
   router = inject(Router);
   auth = inject(AuthApi);

@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { PrintHostComponent } from '../../shared/print-host/print-host.component';
@@ -7,7 +8,7 @@ import { BillApi } from '../api/bill.api';
 import { Bill } from '../models/bill.model';
 import { DEFAULT_RECEIPT_SHOP } from './printer.service';
 import { defaultPrinterSettings, PrinterSettings, PrinterSettingsService } from './printer-settings.service';
-import { printErrorMessage, ReceiptPrintService } from './receipt-print.service';
+import { PRINT_DESKTOP, printErrorMessage, ReceiptPrintService } from './receipt-print.service';
 import { ShopProfileService } from './shop-profile.service';
 
 describe('Cashier print messages', () => {
@@ -26,6 +27,114 @@ describe('Cashier print messages', () => {
     const fault = new Error('Unexpected response from POS-58-Series');
     expect(printErrorMessage(fault)).toBe('Check the print queue before retrying.');
     expect(printErrorMessage(fault, 'Check Printer settings.')).toBe('Check Printer settings.');
+  });
+});
+
+@Component({
+  standalone: true,
+  imports: [ReceiptChoiceComponent, PrintHostComponent],
+  template: '<app-receipt-choice /><app-print-host />',
+})
+class DesktopPrintFixture {}
+
+describe('Windows desktop receipts', () => {
+  const queue = { name: 'POS-58-Series', port: 'USB001', status: 'Normal' };
+  const bill = () => ({
+    id: 21496, print_count: 0, items: [{ name: 'Cold Milo', price: 160, qty: 1 }],
+    payment_mode: 'UPI', grand_total: 160,
+  } as Bill);
+  let printer: ReceiptPrintService;
+  let store: { value: PrinterSettings; save(s: PrinterSettings): boolean };
+  let mark: jasmine.Spy;
+  let list: jasmine.Spy;
+  let spool: jasmine.Spy;
+  let dialog: jasmine.Spy;
+  let request: jasmine.Spy;
+
+  beforeEach(() => {
+    request = spyOn(window, 'fetch');
+    dialog = spyOn(window, 'print');
+    store = { value: { ...defaultPrinterSettings(), method: 'browser' }, save(s) { this.value = s; return true; } };
+    mark = jasmine.createSpy().and.returnValue(of({ print_count: 1 }));
+    list = jasmine.createSpy().and.resolveTo([queue]);
+    spool = jasmine.createSpy().and.callFake(async ({ data, copies }) => ({ bytes: atob(data).length, copies }));
+    TestBed.configureTestingModule({ providers: [
+      { provide: BillApi, useValue: { markPrinted: mark } },
+      { provide: ShopProfileService, useValue: { receipt: async () => DEFAULT_RECEIPT_SHOP } },
+      { provide: PrinterSettingsService, useValue: store },
+      { provide: PRINT_DESKTOP, useValue: { platform: 'win32', version: '1', printers: list, print: spool } },
+    ] });
+    printer = TestBed.inject(ReceiptPrintService);
+    TestBed.createComponent(PrintHostComponent).detectChanges();
+  });
+
+  it('prints the first bill and the next directly with no helper, extra feed or displayed device name', async () => {
+    const first = printer.printBill(bill());
+    const choice = TestBed.createComponent(DesktopPrintFixture);
+    choice.detectChanges();
+    const el: HTMLElement = choice.nativeElement;
+    expect(el.textContent).not.toMatch(/browser|Windows kit|Start Printer|POS-58-Series/i);
+    el.querySelector<HTMLButtonElement>('app-pos58-setup button')!.click();
+    expect((await first).printed).toBeTrue();
+    expect((await printer.printBill({ ...bill(), id: 21497 })).printed).toBeTrue();
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(spool).toHaveBeenCalledTimes(2);
+    expect(mark).toHaveBeenCalledTimes(2);
+    expect(request).not.toHaveBeenCalled();
+    expect(dialog).not.toHaveBeenCalled();
+    for (const call of spool.calls.all()) {
+      const { name, copies, data } = call.args[0];
+      expect(name).toBe(queue.name);
+      expect(copies).toBe(1);
+      const bytes = atob(data);
+      expect(bytes.startsWith('\x1b@\x1dv0')).toBeTrue();
+      let offset = 2;
+      while (bytes.startsWith('\x1dv0', offset)) offset += 8 + 48 * bytes.charCodeAt(offset + 6);
+      expect(bytes.length).toBe(offset);
+      expect(bytes.slice(-48)).toMatch(/[^\x00]/);
+    }
+  });
+
+  it('uses the same setup for day close and tests without ever recording a sale', async () => {
+    const doc = { title: 'Day close', sections: [{ rows: [{ label: 'Total', value: '160.00' }] }] };
+    const first = printer.printDoc(doc);
+    expect(printer.pendingBill()).toBe('report');
+    printer.finishPrinterChoice('cancel');
+    await first;
+    expect(spool).not.toHaveBeenCalled();
+    const second = printer.printDoc(doc);
+    await printer.activatePos58();
+    printer.finishPrinterChoice('usb');
+    await second;
+    await printer.printTest(store.value);
+    expect(spool).toHaveBeenCalledTimes(2);
+    expect(mark).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    expect(dialog).not.toHaveBeenCalled();
+  });
+
+  it('never falls back to a helper or records a print when a Windows handoff fails', async () => {
+    await printer.activatePos58();
+    spool.and.rejectWith(new Error('Printer offline'));
+    await expectAsync(printer.printBill(bill())).toBeRejectedWithError(/offline/);
+    spool.and.resolveTo({ bytes: 1, copies: 1 });
+    await expectAsync(printer.printBill(bill())).toBeRejectedWithError(/queue/);
+    expect(spool).toHaveBeenCalledTimes(2);
+    expect(mark).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    expect(dialog).not.toHaveBeenCalled();
+  });
+
+  it('routes only LAN jobs to the separately configured Print Bridge', async () => {
+    request.and.callFake(async (_url, opts) => {
+      const job = JSON.parse(opts.body);
+      return Response.json({ ok: true, bytes: atob(job.data).length, copies: job.copies });
+    });
+    await printer.printTest({ ...store.value, method: 'bridge', target: { type: 'network', host: '192.168.0.4', port: 9100 } });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(list).not.toHaveBeenCalled();
+    expect(spool).not.toHaveBeenCalled();
+    expect(dialog).not.toHaveBeenCalled();
   });
 });
 

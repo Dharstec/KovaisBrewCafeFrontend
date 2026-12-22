@@ -46,6 +46,8 @@ export class SettingsPage implements OnInit {
   private auth       = inject(AuthApi);
   private toast      = inject(ToastService);
   readonly receiptPrint = inject(ReceiptPrintService);
+  readonly desktop = this.receiptPrint.desktop;
+  readonly windowsApp = this.receiptPrint.windowsApp;
 
   readonly isAdmin = this.auth.isAdmin();
   readonly user = this.auth.getUser();
@@ -56,7 +58,12 @@ export class SettingsPage implements OnInit {
   tab: SettingsTab = 'printer';
 
   /* ══════════════ printer (this device) ══════════════ */
-  readonly methods: { key: PrintMethod; title: string; text: string }[] = [
+  readonly methods: { key: PrintMethod; title: string; text: string }[] = this.desktop ? [
+    { key: 'bridge', title: this.windowsApp ? 'Direct printing' : 'Print Bridge',
+      text: this.windowsApp ? 'Print straight to a Windows receipt printer. Adjust paper feed and copies.' : 'Send ESC/POS to a local or network printer through Print Bridge.' },
+    { key: 'browser', title: 'System print dialog', text: 'Choose a printer and paper size when printing.' },
+    { key: 'none', title: 'No printing', text: 'Save bills without printing receipts.' },
+  ] : [
     { key: 'bridge',  title: 'Print Bridge (Windows / Mac)', text: 'Adjust tear space over USB or LAN. Keep the full café design on compatible 58 mm USB printers.' },
     { key: 'rawbt',   title: 'RawBT (Android tablet / phone)',  text: 'Free RawBT app sends the receipt to a Bluetooth, USB or Wi-Fi printer.' },
     { key: 'browser', title: 'Browser print dialog',            text: 'Print the café logo and rupee symbol using the installed driver.' },
@@ -81,7 +88,7 @@ export class SettingsPage implements OnInit {
   testing = false;
   previewing = false;
   sample?: { url: string; paper: PaperWidth; pageMm: number; imageMm: number };
-  readonly isWindows = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
+  readonly isWindows = this.windowsApp || (typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent));
   listError = '';
   printError = '';
   printResult = '';
@@ -110,6 +117,7 @@ export class SettingsPage implements OnInit {
       const t = q.get('tab') as SettingsTab | null;
       this.openTab(t && TABS.includes(t) ? t : 'printer', false);
     });
+    if (this.tab === 'printer' && this.nativeQueue) void this.listPrinters();
   }
 
   setTab(t: SettingsTab) {
@@ -156,13 +164,18 @@ export class SettingsPage implements OnInit {
     return this.s.method === 'bridge' && this.targetType === 'system' && this.s.paper === 58;
   }
 
+  get nativeQueue(): boolean {
+    return this.windowsApp && this.s.method === 'bridge' && this.targetType === 'system';
+  }
+
   get missingPrinter(): boolean {
     return this.s.method === 'bridge' && !(this.targetType === 'system' ? this.targetName : this.targetHost).trim();
   }
 
   // Always show the saved queue separately from pending changes.
   get savedMethod(): string {
-    const { method, target } = this.store.value;
+    const { method, target, keepBrowser, paper } = this.store.value;
+    if (this.windowsApp && method === 'browser' && !keepBrowser && paper === 58) return 'Ask on first print';
     if (method === 'bridge') return target.type === 'system' ? 'Direct USB · ' + target.name : target.host;
     return this.methods.find(m => m.key === method)?.title || '';
   }
@@ -172,6 +185,7 @@ export class SettingsPage implements OnInit {
   }
 
   get printerIssue(): string {
+    if (this.nativeQueue && this.listError) return this.listError;
     if (this.s.method !== 'bridge' || this.targetType !== 'system' || !this.listed) return '';
     if (!this.bridgePrinterList.length) return 'No printers found. Check the USB cable and Windows printer driver.';
     if (!this.targetName) return '';
@@ -192,7 +206,7 @@ export class SettingsPage implements OnInit {
   /** Change only the draft. The cashier can check the queue and test it before saving. */
   async setupPos58() {
     if (this.discovering) return;
-    this.s = pos58Settings(this.s, false);
+    this.s = pos58Settings(this.s, this.windowsApp);
     this.readTarget(this.s.target);
     this.resetConnection();
     await this.checkBridge();
@@ -200,9 +214,20 @@ export class SettingsPage implements OnInit {
 
   setMethod(m: PrintMethod) {
     if (this.s.method === m) return;
+    if (this.windowsApp && m === 'bridge' && this.s.paper === 58 && !this.targetName && this.targetType === 'system') {
+      void this.setupPos58();
+      return;
+    }
     this.resetConnection();
     this.s.method = m;
     if (m === 'bridge') void this.checkBridge();
+  }
+
+  setTarget(type: BridgeTarget['type']) {
+    if (this.targetType === type) return;
+    this.targetType = type;
+    this.resetConnection();
+    if (this.nativeQueue) void this.listPrinters();
   }
 
   onPaperChange(width: number) {
@@ -213,6 +238,7 @@ export class SettingsPage implements OnInit {
   }
 
   savePrinter() {
+    if (this.nativeQueue && (this.discovering || this.printerIssue)) return;
     const next = this.composed();
     if (next.method === 'bridge' && next.target.type === 'system' && !next.target.name) {
       this.toast.warn('Choose a USB printer', 'Use Find printers or enter its name.');
@@ -223,7 +249,7 @@ export class SettingsPage implements OnInit {
       return;
     }
     if (this.store.save(next) === false) {
-      this.saveError = 'Could not save printer settings. Allow site storage or free browser space and save again.';
+      this.saveError = 'Could not save printer settings. Check the available storage on this device.';
       this.toast.error('Printer settings were not saved', this.saveError);
       return;
     }
@@ -238,7 +264,9 @@ export class SettingsPage implements OnInit {
     this.saveError = '';
     this.s = this.copy(this.store.value);
     this.readTarget(this.s.target);
-    this.printResult = 'Direct USB saved. Future bills skip the browser print dialog. No test needed.';
+    this.printResult = this.windowsApp
+      ? 'Direct USB saved. Receipts will print with no extra feed.'
+      : 'Direct USB saved. Future bills skip the browser print dialog. No test needed.';
   }
 
   resetPrinter() {
@@ -288,7 +316,8 @@ export class SettingsPage implements OnInit {
         const printer = job.target.type === 'system' ? job.target.name : job.target.host;
         this.printResult = `Test sent to ${printer}. Check the paper before saving. If nothing printed, check the queue before retrying.`;
       } else if (job.method === 'browser') {
-        this.printResult = 'Browser dialog closed. If there is a gap, check the paper settings before printing again.';
+        this.printResult = this.desktop ? 'Print dialog closed. Check the output before saving.' :
+          'Browser dialog closed. If there is a gap, check the paper settings before printing again.';
       } else if (job.method === 'rawbt') {
         this.printResult = 'Test sent to RawBT. Check the receipt before saving.';
       }
@@ -301,6 +330,7 @@ export class SettingsPage implements OnInit {
 
   async checkBridge() {
     if (this.discovering) return;
+    if (this.nativeQueue) return this.listPrinters();
     this.resetConnection();
     const id = this.connectionId;
     this.bridgeState = 'checking';

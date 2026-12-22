@@ -1,0 +1,36 @@
+appId: com.dharstec.kovaisbrew.pos
+productName: Kovais Brew POS
+artifactName: Kovais-Brew-POS-${version}-${os}-${arch}.${ext}
+asar: true
+npmRebuild: false
+files:
+  - main.cjs
+  - preload.cjs
+  - printer.cjs
+  - shell.cjs
+  - bundle/ui/**/*
+  - bundle/3rdpartylicenses.txt
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+win:
+  icon: icon.png
+  extraResources:
+    - from: bundle/raw-print.ps1
+      to: raw-print.ps1
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  runAfterFinish: false
+mac:
+  icon: icon.png
+  category: public.app-category.business
+  identity: "-"
+  hardenedRuntime: false

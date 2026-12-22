@@ -7,7 +7,7 @@ import { printErrorMessage, ReceiptPrintService } from '../core/services/receipt
   standalone: true,
   template: `
     <button type="button" [disabled]="disabled || printer.connectingUsb" (click)="activate()"
-            [title]="printBill ? 'Print this receipt and remember direct printing' : 'Save the Windows POS-58 USB printer for this browser. No test receipt will print.'">
+            [title]="printBill ? 'Print now and remember direct printing' : 'Save the Windows POS-58 USB printer on this device. No test receipt will print.'">
       @if (printBill) {
         <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none"
              stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -46,9 +46,15 @@ export class Pos58SetupComponent {
       await this.printer.activatePos58();
       this.activated.emit();
     } catch (e) {
-      this.error = this.printBill
-        ? printErrorMessage(e, 'Direct printing is unavailable. Check the setup below or print in your browser.')
-        : apiErrorMessage(e, 'Open Start Printer.bat on the billing PC and try again.');
+      if (this.printBill) {
+        this.error = printErrorMessage(e, this.printer.windowsApp
+          ? 'Check the USB cable or choose the printer in Settings. You can skip and reprint later.'
+          : 'Direct printing is unavailable. Check the setup below or print in your browser.');
+      } else {
+        this.error = apiErrorMessage(e, this.printer.windowsApp
+          ? 'Check the Windows print queue and USB cable.'
+          : 'Open Start Printer.bat on the billing PC and try again.');
+      }
     }
   }
 }

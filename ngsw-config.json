@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/@angular/service-worker/config/schema.json",
+  "index": "/index.html",
+  "assetGroups": [
+    {
+      "name": "cafe-app",
+      "installMode": "prefetch",
+      "resources": {
+        "files": [
+          "/index.html", "/manifest.webmanifest", "/*.css", "/*.js",
+          "/media/*.woff2", "/assets/*.png", "/assets/*.svg",
+          "/assets/*.webp", "/assets/menu/*.svg"
+        ]
+      }
+    }
+  ],
+  "navigationUrls": ["/**", "!/**/*.*", "!/api/**", "!/assets/**"]
+}

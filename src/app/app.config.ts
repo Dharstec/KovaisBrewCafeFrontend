@@ -1,4 +1,6 @@
-import { ApplicationConfig, inject } from '@angular/core';
+import { ApplicationConfig, inject, isDevMode } from '@angular/core';
+import { provideServiceWorker } from '@angular/service-worker';
+import { desktop } from './core/desktop';
 import { provideRouter, Router } from '@angular/router';
 import {
     provideHttpClient,
@@ -14,6 +16,10 @@ import { clearSession } from './core/api/auth.api';
 export const appConfig: ApplicationConfig = {
     providers: [
         provideRouter(routes),
+        provideServiceWorker('ngsw-worker.js', {
+            enabled: !desktop && typeof location !== 'undefined' && location.protocol !== 'kbc:' && !isDevMode(),
+            registrationStrategy: 'registerWhenStable:10000'
+        }),
         provideHttpClient(withInterceptors([
             (req, next) => {
                 // Only our own API gets the session headers.

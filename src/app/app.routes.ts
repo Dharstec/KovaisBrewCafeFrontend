@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard, adminGuard, managerGuard } from './core/auth.guard';
+import type { BillingPage } from './features/billing/billing.page';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'login', pathMatch: 'full' },
@@ -36,6 +37,7 @@ export const routes: Routes = [
   {
     path: 'billing',
     canActivate: [authGuard],
+    canDeactivate: [(page: BillingPage) => page.canLeave()],
     loadComponent: () =>
       import('./features/billing/billing.page')
         .then(m => m.BillingPage)

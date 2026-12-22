@@ -1,0 +1,21 @@
+{
+  "name": "kovais-brew-pos",
+  "productName": "Kovais Brew POS",
+  "description": "Kovai’s Brew Café counter and billing app",
+  "author": "Dharstec Solutions",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "prepare:app": "node prepare.cjs",
+    "start": "npm run prepare:app && electron .",
+    "test": "node --test *.test.cjs",
+    "dist:win": "npm run prepare:app && electron-builder --win nsis --x64 --publish never",
+    "dist:mac": "npm run prepare:app && electron-builder --mac zip --arm64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "43.8.3",
+    "electron-builder": "26.15.3",
+    "extract-zip": "2.0.1"
+  }
+}

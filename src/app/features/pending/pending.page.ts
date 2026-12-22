@@ -70,6 +70,7 @@ export class PendingPage implements OnInit {
       next: () => {
         this.cancelling = false;
         this.cancelTarget = null;
+        if (this.store.getBillId() === bill.id) this.store.clear();
         this.toast.success('Bill cancelled', `Bill #${bill.id} — kept in reports with the reason`);
         this.loadBills();
       },
@@ -81,7 +82,12 @@ export class PendingPage implements OnInit {
   }
 
   edit(bill: Bill) {
-    if (this.store.getItems().length && this.store.getBillId() !== bill.id &&
+    if (this.store.getItems().length && this.store.getBillId() === bill.id) {
+      // Resume local changes instead of restoring the older saved version.
+      this.router.navigate(['/billing']);
+      return;
+    }
+    if (this.store.getItems().length &&
         !confirm('The billing screen has another order in progress. Replace it with this held bill?')) {
       return;
     }

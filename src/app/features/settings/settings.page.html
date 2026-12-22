@@ -24,8 +24,9 @@
 
     <section class="ui-card direct-start" *ngIf="receiptPrint.offerUsbSetup && s.method === 'browser' && s.paper === 58">
       <div>
-        <h2>Remove the gap between receipts</h2>
-        <p>On the Windows PC connected to the printer, <a [href]="kit" download>download the Windows kit</a> and extract it.
+        <h2>{{ windowsApp ? 'Connect your receipt printer' : 'Remove the gap between receipts' }}</h2>
+        <p *ngIf="windowsApp">Connect the printer by USB and turn it on. The desktop app uses the installed Windows printer directly.</p>
+        <p *ngIf="!windowsApp">On the Windows PC connected to the printer, <a [href]="kit" download>download the Windows kit</a> and extract it.
           Open <b>Start Printer.bat</b> and keep it running. Allow local network access if asked.</p>
         <p *ngIf="!dirty">Select <b>Use AT POS USB</b> to save the printer with the logo, ₹ and zero extra lines between bills. Setup uses no paper.</p>
         <p *ngIf="dirty">Save your changes to enable USB setup.</p>
@@ -35,8 +36,9 @@
 
     <section class="ui-card paper-check" *ngIf="s.method === 'browser' || (usb58 && s.matchBrowser)">
       <div>
-        <h2>{{ s.method === 'browser' ? 'Browser receipt' : 'Direct USB receipt' }} · {{ s.paper }} mm</h2>
-        <p *ngIf="s.method === 'browser'">Set margins to <b>None</b>, scale to <b>100%</b> and copies to <b>1</b>. Turn off headers and footers.</p>
+        <h2>{{ s.method !== 'browser' ? 'Direct USB receipt' : desktop ? 'System receipt' : 'Browser receipt' }} · {{ s.paper }} mm</h2>
+        <p *ngIf="s.method === 'browser' && !desktop">Set margins to <b>None</b>, scale to <b>100%</b> and copies to <b>1</b>. Turn off headers and footers.</p>
+        <p *ngIf="s.method === 'browser' && desktop">Select roll paper in your printer preferences. A fixed sheet size can leave extra space between bills.</p>
         <div class="ui-field paper-length" *ngIf="s.method === 'browser'">
           <label for="st-length" class="ui-label">Paper length</label>
           <select id="st-length" class="ui-input" [(ngModel)]="s.useRollLength">
@@ -49,9 +51,9 @@
         <ng-container *ngIf="isWindows && s.method === 'browser' && s.paper === 58">
           <label class="ui-check">
             <input type="checkbox" [(ngModel)]="s.keepBrowser">
-            Always use browser printing on this PC
+            {{ windowsApp ? 'Always use the Windows print dialog' : 'Always use browser printing on this PC' }}
           </label>
-          <details>
+          <details *ngIf="!windowsApp">
             <summary>Keep using the browser print dialog</summary>
             <p>Chrome can show a 58 × 210 mm sheet even with margins set to None. Check these settings if the gap remains.</p>
             <ol>
@@ -62,7 +64,7 @@
             </ol>
           </details>
         </ng-container>
-        <p class="test-hint">Preview the full sample here. The short test reads <b>{{ usb58 ? 'USB TEST' : 'BROWSER TEST' }}</b>.</p>
+        <p class="test-hint">Preview a sample receipt. The short test reads <b>{{ usb58 ? 'USB TEST' : desktop ? 'SYSTEM TEST' : 'BROWSER TEST' }}</b>.</p>
         <button type="button" class="btn btn-outline" [disabled]="previewing || testing"
                 (click)="togglePreview()" [attr.aria-expanded]="!!sample">
           {{ previewing ? 'Preparing…' : sample ? 'Hide preview' : 'Preview without printing' }}
@@ -78,7 +80,7 @@
       </figure>
     </section>
 
-    <section class="ui-card usb-setup" *ngIf="!isAndroid && (s.method === 'browser' || s.method === 'bridge')">
+    <section class="ui-card usb-setup" *ngIf="!desktop && !isAndroid && (s.method === 'browser' || s.method === 'bridge')">
       <div>
         <h2>Windows USB kit and manual setup</h2>
         <p>Use this setup for a different printer or if automatic detection fails.</p>
@@ -111,7 +113,7 @@
       <p>Choose a print method for this till. Other devices keep their own settings.</p>
 
       <div class="methods">
-        <button type="button" *ngFor="let m of methods" class="method" [class.method--on]="s.method === m.key" (click)="setMethod(m.key)">
+        <button type="button" *ngFor="let m of methods" class="method" [class.method--on]="s.method === m.key" [attr.aria-pressed]="s.method === m.key" (click)="setMethod(m.key)">
           <span class="method__title">{{ m.title }}</span>
           <span class="method__text">{{ m.text }}</span>
           <span class="method__tag" *ngIf="m.key === 'bridge' && !isAndroid">Recommended</span>
@@ -122,8 +124,16 @@
 
     <!-- Print Bridge -->
     <div class="ui-card" *ngIf="s.method === 'bridge'">
-      <h2>Print Bridge</h2>
-      <p>Keep Print Bridge running on this computer. Leave the address and token as shown unless you changed them in Print Bridge.</p>
+      <h2>{{ windowsApp ? 'Printer connection' : 'Print Bridge' }}</h2>
+      <div class="ui-label sub-head">Printer</div>
+      <div class="seg">
+        <button type="button" [class.on]="targetType === 'system'" [attr.aria-pressed]="targetType === 'system'" (click)="setTarget('system')">USB printer</button>
+        <button type="button" [class.on]="targetType === 'network'" [attr.aria-pressed]="targetType === 'network'" (click)="setTarget('network')">Network (LAN) printer</button>
+      </div>
+
+      <ng-container *ngIf="!nativeQueue">
+      <p *ngIf="!desktop">Keep Print Bridge running on this computer. Leave the address and token as shown unless you changed them in Print Bridge.</p>
+      <p *ngIf="desktop">Run Print Bridge on this computer and add <code>{{ siteOrigin }}</code> to its allowed origins. Use the local address on port 9123.</p>
 
       <div class="ui-form-grid">
         <div class="ui-field">
@@ -144,12 +154,7 @@
         <span class="ui-badge ui-badge--bad" *ngIf="bridgeState === 'down'">● Not connected</span>
       </div>
       <div class="ui-error" *ngIf="bridgeState === 'down'">{{ bridgeInfo }}</div>
-
-      <div class="ui-label sub-head">Printer</div>
-      <div class="seg">
-        <button type="button" [class.on]="targetType === 'network'" (click)="targetType = 'network'">Network (LAN) printer</button>
-        <button type="button" [class.on]="targetType === 'system'" (click)="targetType = 'system'">USB printer</button>
-      </div>
+      </ng-container>
 
       <div class="ui-form-grid" *ngIf="targetType === 'network'">
         <div class="ui-field">
@@ -168,8 +173,8 @@
         <div class="ui-form-grid">
           <div class="ui-field">
             <label class="ui-label" for="br-name">Printer name</label>
-            <select id="br-name" class="ui-input" [(ngModel)]="targetName" *ngIf="bridgePrinterList.length; else typedName">
-              <option value="">Choose…</option>
+            <select id="br-name" class="ui-input" [(ngModel)]="targetName" *ngIf="nativeQueue || bridgePrinterList.length; else typedName" [disabled]="discovering || !bridgePrinterList.length">
+              <option value="">{{ loadingPrinters ? 'Finding printers…' : 'Choose…' }}</option>
               <option *ngFor="let p of bridgePrinterList" [value]="p.name">{{ p.name }}{{ p.port ? ' (' + p.port + ')' : '' }}{{ p.status ? ' · ' + p.status : '' }}</option>
             </select>
             <ng-template #typedName>
@@ -184,9 +189,9 @@
           <label for="st-format" class="ui-label">USB receipt style</label>
           <select class="ui-input" id="st-format" [(ngModel)]="s.matchBrowser" (ngModelChange)="sample = undefined">
             <option [ngValue]="false">Printer text · Rs.</option>
-            <option [ngValue]="true">Match browser receipt · logo and ₹</option>
+            <option [ngValue]="true">{{ windowsApp ? 'Café receipt · logo and ₹' : 'Match browser receipt · logo and ₹' }}</option>
           </select>
-          <span class="ui-hint" *ngIf="s.matchBrowser">Uses 384-dot graphics on POS-58-Series. Test once before saving. Choose printer text if the USB test is incomplete.</span>
+          <span class="ui-hint" *ngIf="s.matchBrowser">Uses 384-dot graphics. Choose printer text if the USB test is incomplete.</span>
           <span class="ui-hint" *ngIf="!s.matchBrowser">Look for POS-58-Series on a USB port. The short test ends with “Tear below this line”.</span>
         </div>
       </div>

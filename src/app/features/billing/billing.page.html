@@ -1,4 +1,4 @@
-<div class="pos">
+<div class="pos" [attr.inert]="isSaving || isCompleting ? '' : null" [attr.aria-busy]="isSaving || isCompleting">
   <section class="left" [class.show]="!showCart" aria-label="Product menu">
     <div class="left-header">
       <h1>New order</h1>
@@ -88,9 +88,16 @@
           {{ editStock ? (p.is_available ? 'Mark sold out' : 'Back on sale') : 'Sold out' }}
         </span>
       </button>
-      <div class="products-empty" *ngIf="filteredProducts.length === 0">
-        <p>No products found for “{{ searchText || selectedCategory }}”</p>
-        <button (click)="searchText=''; selectCategory('All')">Show all products</button>
+      <div class="products-empty" *ngIf="filteredProducts.length === 0" role="status">
+        @if (!products.length && loadingProducts) {
+          <p>Loading menu…</p>
+        } @else if (!products.length) {
+          <p>{{ menuError || 'No products are available for this shop.' }}</p>
+          <button (click)="loadMenu()">{{ menuError ? 'Retry' : 'Refresh menu' }}</button>
+        } @else {
+          <p>No products found for “{{ searchText || selectedCategory }}”</p>
+          <button (click)="searchText=''; selectCategory('All')">Show all products</button>
+        }
       </div>
     </div>
   </section>
@@ -105,7 +112,7 @@
         <input id="bill-date" type="date" aria-label="Bill date" [ngModel]="billDate || todayStr" [max]="todayStr"
                (ngModelChange)="billDate = $event === todayStr ? '' : $event" />
       </label>
-      <button class="clear-btn" *ngIf="cart.length" (click)="clearBill()" title="Clear cart">Clear</button>
+      <button class="clear-btn" *ngIf="cart.length" (click)="confirmClear()" title="Clear cart">Clear</button>
     </div>
     <div class="order-body">
       <div class="bill-tag" *ngIf="store.getBillId()">

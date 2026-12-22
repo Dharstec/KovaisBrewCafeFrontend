@@ -1,3 +1,29 @@
+@if (sideLayout) {
+  <nav class="side-nav" id="side-nav" aria-label="Main navigation">
+    <div class="brand">
+      <img src="assets/brew-mark.svg" alt="Kovai’s Brew Café" width="34" height="38">
+      <span aria-hidden="true">Kovai’s Brew Café</span>
+    </div>
+    <div class="side-links">
+      @for (group of groups; track group.label) {
+        <section [attr.aria-label]="group.label">
+          <h3>{{ group.label }}</h3>
+          @for (link of group.links; track link.url) {
+            <a [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page"
+               [attr.aria-label]="link.label" [title]="compact ? link.label : ''">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path [attr.d]="link.icon"/></svg>
+              <span>{{ link.label }}</span>
+            </a>
+          }
+        </section>
+      }
+    </div>
+    <button class="side-logout" (click)="logout()" title="Sign out" aria-label="Sign out">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h13l-5-5m5 5-5 5"/></svg>
+      <span>Sign out</span>
+    </button>
+  </nav>
+}
 <header class="topbar">
   <button class="menu-btn" (click)="drawer.showModal()" aria-label="Open menu" aria-haspopup="dialog">
     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
@@ -6,6 +32,17 @@
     <img src="assets/brew-mark.svg" alt="" width="36" height="40">
     <span>Kovai’s Brew<span class="full-name"> Café</span></span>
   </div>
+  @if (sideLayout) {
+    <button class="side-toggle" (click)="selectNavigation(compact ? 'side' : 'compact')" aria-controls="side-nav"
+            [attr.aria-label]="compact ? 'Expand sidebar' : 'Collapse sidebar'"
+            [title]="compact ? 'Expand sidebar' : 'Collapse sidebar'" [attr.aria-expanded]="!compact">
+      <svg aria-hidden="true" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="16" rx="2"/>
+        <path d="M9 4v16"/><path [attr.d]="compact ? 'm14 9 3 3-3 3' : 'm16 9-3 3 3 3'"/>
+      </svg>
+    </button>
+    <span class="section-name">{{ currentSection }}</span>
+  } @else {
   <nav class="nav-desktop" aria-label="Main navigation">
     @for (link of main; track link.url) {
       <a [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page">{{ link.label }}</a>
@@ -26,7 +63,14 @@
       }
     </div>
   </nav>
+  }
   <div class="tools">
+    @if (offline) {
+      <span class="network" role="status" title="Offline. Reconnect to save orders.">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 2l20 20M2 9a15 15 0 0 1 5-3m4-1q6-1 11 4M5 13q3-3 7-3m4 1 3 2M8 17q4-4 8 0m-4 3h.01"/></svg>
+        Offline
+      </span>
+    }
     @if (isAdmin && shops.length > 1) {
       <div data-panel="shop">
         <button class="shop-trigger" (click)="toggle('shop')" [attr.aria-expanded]="panel === 'shop'"
@@ -49,6 +93,8 @@
           </div>
         }
       </div>
+    } @else {
+      <span class="shop-name fixed-shop" [title]="currentShopName">{{ currentShopName.split(',')[0] }}</span>
     }
     <button class="theme-toggle" (click)="theme.toggle()" [attr.aria-label]="theme.dark() ? 'Use light mode' : 'Use dark mode'"
             [title]="theme.dark() ? 'Use light mode' : 'Use dark mode'">
@@ -75,6 +121,19 @@
               <button (click)="theme.select(mode)" [attr.aria-pressed]="theme.choice() === mode">{{ mode }}</button>
             }
           </div>
+          <div class="navigation-choices">
+            <h3>Navigation</h3>
+            <div role="group" aria-label="Navigation layout" class="segments">
+              <button (click)="selectNavigation('top')" [attr.aria-pressed]="!sideLayout">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
+                Top
+              </button>
+              <button (click)="selectNavigation('side')" [attr.aria-pressed]="sideLayout">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+                Side
+              </button>
+            </div>
+          </div>
           <a routerLink="/settings" [queryParams]="{ tab: 'printer' }" (click)="panel = null">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6z"/></svg>
             Printer settings
@@ -83,10 +142,24 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
             Change password
           </a>
+          @if (install.updateReady()) {
+            <button (click)="install.reload()">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-15-3m-1 5a8 8 0 0 0 15 3"/></svg>
+              Restart to update
+            </button>
+          } @else if (install.available()) {
+            <button (click)="install.install()">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4H3v13h18v-5M8 21h8m-4-4v4m4-19v10m-4-4 4 4 4-4"/></svg>
+              Install web app
+            </button>
+          }
           <button class="logout" (click)="logout()">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h13l-5-5m5 5-5 5"/></svg>
             Sign out
           </button>
+          @if (version) {
+            <small class="version">Desktop · v{{ version }}</small>
+          }
         </div>
       }
     </div>
@@ -100,6 +173,7 @@
     </header>
     @for (link of allLinks; track link.url) {
       <a [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="drawer.close()">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path [attr.d]="link.icon"/></svg>
         {{ link.label }}
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 7 5 5-5 5"/></svg>
       </a>

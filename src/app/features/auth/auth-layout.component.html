@@ -100,5 +100,14 @@
     <ng-content></ng-content>
   </section>
 
-  <footer>© {{ year }} Kovai’s Brew Café <span>·</span> Powered by Gokul</footer>
+  <footer>
+    © {{ year }} Kovai’s Brew Café <span>·</span> Powered by Gokul
+    @if (version) {
+      <div>Desktop v{{ version }}</div>
+    } @else if (install.updateReady()) {
+      <button type="button" (click)="install.reload()">Restart to update</button>
+    } @else if (install.available()) {
+      <button type="button" (click)="install.install()">Install web app</button>
+    }
+  </footer>
 </main>

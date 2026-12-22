@@ -2,9 +2,11 @@ import { Component, inject, OnInit, OnDestroy, ViewChild, ElementRef, HostListen
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize } from 'rxjs';
 
 import { MenuArtPipe } from '../../shared/menu-art.pipe';
 import { BillingShortcuts } from './billing-shortcuts';
+import { DraftGuard } from './draft.guard';
 import { BillingStore, CartLine } from '../../core/state/billing.store';
 import { ProductApi }        from '../../core/api/product.api';
 import { BillApi }           from '../../core/api/bill.api';
@@ -37,11 +39,14 @@ export class BillingPage implements OnInit, OnDestroy {
   toast        = inject(ToastService);
   receiptPrint = inject(ReceiptPrintService);
   private destroyRef = inject(DestroyRef);
+  private draft = inject(DraftGuard);
 
   readonly orderTypeLabel = ORDER_TYPE_LABEL;
 
   /* ── catalogue ── */
   products         : BillingProduct[] = [];
+  loadingProducts  = false;
+  menuError        = '';
   categories       : { id: number; name: string }[] = [{ id: 0, name: 'All' }];
   listView         = false;
   selectedCategory = 'All';
@@ -73,8 +78,8 @@ export class BillingPage implements OnInit, OnDestroy {
   /* ── ui state ── */
   errorMsg       = '';
   successMsg     = '';
-  isSaving       = false;
-  isCompleting   = false;
+  get isSaving() { return this.draft.writing === 'hold'; }
+  get isCompleting() { return this.draft.writing === 'checkout'; }
   showCart       = false;
   editStock      = false;
   itemCount      = 0;
@@ -182,8 +187,7 @@ export class BillingPage implements OnInit, OnDestroy {
     this.orderType    = this.store.getOrderType();
     this.showCart     = !!this.store.getBillId();
 
-    this.refreshProducts();
-    this.loadCategories();
+    this.loadMenu();
 
     this.store.cart$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(c => {
       this.cart = c;
@@ -191,30 +195,49 @@ export class BillingPage implements OnInit, OnDestroy {
     });
   }
 
+  canLeave(): boolean {
+    return this.draft.leaveBilling(!!(this.paymentMethod || this.splitPayment || this.couponCode || this.billDate));
+  }
+
   ngOnDestroy() {
-    // Keep what was typed if the cashier steps away to another page.
-    this.store.setCustomerName(this.customerName);
-    this.store.setOrderType(this.orderType);
+    // Keep the order within this session only. A logout or expired token clears it.
+    if (this.authApi.isLoggedIn() && this.cart.length) {
+      this.store.setCustomerName(this.customerName);
+      this.store.setOrderType(this.orderType);
+    }
     clearTimeout(this.couponTimer);
     clearTimeout(this.shortcutTimer);
     clearTimeout(this.msgTimer);
   }
 
   loadCategories() {
-    this.productApi.getAllCategoriesBilling().subscribe({
+    this.productApi.getAllCategoriesBilling().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => { this.categories = [{ id: 0, name: 'All' }, ...(res?.data || [])]; },
       error: () => {}
     });
   }
 
+  loadMenu() {
+    if (this.loadingProducts) return;
+    this.refreshProducts();
+    this.loadCategories();
+  }
+
   refreshProducts() {
-    this.productApi.getAllBilling().subscribe({
+    this.loadingProducts = true;
+    this.menuError = '';
+    this.productApi.getAllBilling().pipe(
+      takeUntilDestroyed(this.destroyRef), finalize(() => this.loadingProducts = false)
+    ).subscribe({
       next: res => {
         this.products = res || [];
         this.brokenImages.clear();
         this.store.markManualPrices(new Set(this.products.filter(p => p.is_manual_price).map(p => p.id)));
       },
-      error: err => this.showError(apiErrorMessage(err, 'Could not load the menu'))
+      error: err => {
+        this.menuError = apiErrorMessage(err, 'Could not load the menu.');
+        if (this.products.length) this.showError(this.menuError);
+      }
     });
   }
 
@@ -264,6 +287,7 @@ export class BillingPage implements OnInit, OnDestroy {
   }
 
   addProduct(product: BillingProduct) {
+    if (this.draft.writing) return;
     if (!product.is_available) {
       if (confirm(`${product.name} is marked SOLD OUT. Put it back on sale and add it?`)) {
         this.setAvailability(product, true, () => this.addProduct(product));
@@ -301,7 +325,7 @@ export class BillingPage implements OnInit, OnDestroy {
   }
 
   private setAvailability(product: BillingProduct, available: boolean, then?: () => void) {
-    this.productApi.setAvailability(product.id, available).subscribe({
+    this.productApi.setAvailability(product.id, available).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: res => {
         product.is_available = res.product.is_available;
         this.toast.success(available ? 'Back on sale' : 'Marked sold out', product.name);
@@ -314,7 +338,7 @@ export class BillingPage implements OnInit, OnDestroy {
   openAddonModal(product: BillingProduct) {
     this.addonModal = { product, addons: [], selected: new Set(), loading: true };
     const selection = this.addonModal;
-    this.productApi.getAddons(product.id).subscribe({
+    this.productApi.getAddons(product.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: addons => {
         if (this.addonModal !== selection) return;
         if (!addons.length) {
@@ -521,26 +545,35 @@ export class BillingPage implements OnInit, OnDestroy {
     if (missing) { this.showError(`Enter a price for ${missing.name}`); return; }
 
     const customer = this.customerName?.trim() || '';
-    this.isSaving = true;
+    this.draft.writing = 'hold';
     const billId  = this.store.getBillId();
 
     if (billId) {
-      this.billApi.updateHold(billId, { customer_name: customer, items, order_type: this.orderType }).subscribe({
+      this.billApi.updateHold(billId, { customer_name: customer, items, order_type: this.orderType }).pipe(
+        takeUntilDestroyed(this.destroyRef), finalize(() => this.draft.writing = null)
+      ).subscribe({
         next: () => {
-          this.isSaving = false;
           this.toast.success('Bill held', `Bill #${billId} updated in Pending`);
           this.clearBill();
         },
-        error: err => { this.isSaving = false; this.showError(apiErrorMessage(err, 'Failed to update bill')); }
+        error: err => this.showError(apiErrorMessage(err, 'Failed to update bill'))
       });
     } else {
-      this.billApi.hold({ customer_name: customer, items, order_type: this.orderType, bill_date: this.billDate || null }).subscribe({
+      this.billApi.hold({
+        local_id: this.store.saleId(), customer_name: customer, items, order_type: this.orderType, bill_date: this.billDate || null
+      }).pipe(
+        takeUntilDestroyed(this.destroyRef), finalize(() => this.draft.writing = null)
+      ).subscribe({
         next: res => {
-          this.isSaving = false;
-          this.toast.success('Bill held', `Bill #${res.bill_id}${res.token_no ? ' · Token ' + res.token_no : ''} is in Pending`);
+          if (res.replayed) {
+            const page = res.bill.status === 'PENDING' ? 'Pending' : 'Completed';
+            this.toast.warn('Bill already saved', `Review bill #${res.bill_id} in ${page}. This retry made no changes.`);
+          } else {
+            this.toast.success('Bill held', `Bill #${res.bill_id}${res.token_no ? ' · Token ' + res.token_no : ''} is in Pending`);
+          }
           this.clearBill();
         },
-        error: err => { this.isSaving = false; this.showError(apiErrorMessage(err, 'Failed to hold bill')); }
+        error: err => this.showError(apiErrorMessage(err, 'Failed to hold bill'))
       });
     }
   }
@@ -578,10 +611,11 @@ export class BillingPage implements OnInit, OnDestroy {
       bill_date:     this.isAdmin && this.billDate ? this.billDate : null,
     };
 
-    this.isCompleting = true;
-    this.billApi.checkout(payload).subscribe({
+    this.draft.writing = 'checkout';
+    this.billApi.checkout(payload).pipe(
+      takeUntilDestroyed(this.destroyRef), finalize(() => this.draft.writing = null)
+    ).subscribe({
       next: res => {
-        this.isCompleting = false;
         const bill = res.bill;
         this.lastBill = bill;
         if (res.replayed && Math.abs(bill.grand_total - expectedTotal) > 0.009) {
@@ -598,7 +632,6 @@ export class BillingPage implements OnInit, OnDestroy {
         if (this.printAfter && this.receiptPrint.enabled) void this.print(bill);
       },
       error: err => {
-        this.isCompleting = false;
         const code = apiErrorCode(err);
         if (code === 'PRICE_CHANGED') {
           const changed = (err.error?.details?.items || []) as { productId: number; name: string; price: number }[];
@@ -663,6 +696,14 @@ export class BillingPage implements OnInit, OnDestroy {
   /* ════════════════════════════════
      HELPERS
   ════════════════════════════════ */
+  confirmClear() {
+    if (this.draft.writing) return;
+    const question = this.store.getBillId()
+      ? 'Discard your changes? The saved bill will stay in Pending.'
+      : 'Clear the current order? Choose Hold to save it first.';
+    if (confirm(question)) this.clearBill();
+  }
+
   clearBill() {
     this.showCart = false;
     this.editStock = false;
@@ -743,6 +784,7 @@ export class BillingPage implements OnInit, OnDestroy {
 
   @HostListener('window:keydown', ['$event'])
   onKeyDown(e: KeyboardEvent) {
+    if (this.draft.writing) return;
     if (e.target instanceof Element && e.target.closest('app-topbar, dialog')) return;
     const tag = (e.target as HTMLElement)?.tagName?.toLowerCase() || '';
     const inInput = tag === 'input' || tag === 'textarea' || tag === 'select';

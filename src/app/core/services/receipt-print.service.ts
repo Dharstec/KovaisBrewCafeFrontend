@@ -1,4 +1,5 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, InjectionToken, inject, signal } from '@angular/core';
+import { desktop } from '../desktop';
 import { firstValueFrom } from 'rxjs';
 import { BillApi } from '../api/bill.api';
 import { Bill } from '../models/bill.model';
@@ -9,17 +10,19 @@ import { PrinterSettings, PrinterSettingsService } from './printer-settings.serv
 import { ShopProfileService } from './shop-profile.service';
 import { BridgePrinter, isPos58Usb, pos58Settings, printerFault } from './pos58';
 
+export const PRINT_DESKTOP = new InjectionToken<typeof desktop>('Desktop printer', { factory: () => desktop });
+
 /** Keep Windows queue names and raw service responses inside Printer settings. */
 export function printErrorMessage(error: unknown, fallback = 'Check the print queue before retrying.'): string {
   const message = error instanceof Error ? error.message : '';
   if (/paper\s*out|out of paper/i.test(message)) return 'Load a new paper roll and check the print queue.';
   if (/paper\s*jam/i.test(message)) return 'Clear the paper jam and check the print queue.';
-  if (/door\s*open/i.test(message)) return 'Close the printer cover and check the print queue.';
+  if (/door\s*open|paper cover/i.test(message)) return 'Close the printer cover and check the print queue.';
   if (/offline/i.test(message)) return 'The printer is offline. Check the power and connection.';
   if (/paused/i.test(message)) return 'Printing is paused. Resume the print queue.';
   if (/wait for USB setup/i.test(message)) return 'Wait for printer setup to finish.';
   if (/finish choosing a printer/i.test(message)) return 'Choose how to print the previous bill first.';
-  if (/settings changed|choose the receipt printer|Android only|unknown print method/i.test(message)) {
+  if (/settings changed|choose the receipt printer|no longer installed|Android only|unknown print method/i.test(message)) {
     return 'Check the print method in Printer settings.';
   }
   return fallback;
@@ -49,11 +52,13 @@ export function billToReceiptSource(bill: Bill, duplicate = false): ReceiptSourc
 
 /**
  * Prints receipts the way this device is set up to (Settings → Printer):
- * the browser print dialog, the Print Bridge, or the RawBT app.
+ * the Windows desktop spooler, print dialog, Print Bridge, or RawBT.
  */
 @Injectable({ providedIn: 'root' })
 export class ReceiptPrintService {
 
+  readonly desktop = inject(PRINT_DESKTOP);
+  readonly windowsApp = this.desktop?.platform === 'win32';
   private printer  = inject(PrinterService);
   private settings = inject(PrinterSettingsService);
   private shops    = inject(ShopProfileService);
@@ -61,11 +66,11 @@ export class ReceiptPrintService {
   private bills    = inject(BillApi);
 
   // Hold only the print request. Checkout is complete and the bill remains in Completed.
-  private readonly choice = signal<number | null>(null);
+  private readonly choice = signal<number | 'report' | null>(null);
   readonly pendingBill = this.choice.asReadonly();
   private finishChoice?: (settings: PrinterSettings | null) => void;
 
-  private choosePrinter(id: number): Promise<PrinterSettings | null> {
+  private choosePrinter(id: number | 'report'): Promise<PrinterSettings | null> {
     return new Promise(resolve => {
       this.finishChoice = resolve;
       this.choice.set(id);
@@ -99,7 +104,7 @@ export class ReceiptPrintService {
   get offerUsbSetup(): boolean {
     const s = this.settings.value;
     return s.method === 'browser' && s.paper === 58 &&
-      typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
+      (this.windowsApp || (typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent)));
   }
 
   get direct58Name(): string {
@@ -185,9 +190,13 @@ export class ReceiptPrintService {
   /** Print a report (the day close) on the receipt printer. */
   async printDoc(doc: PrintDoc): Promise<void> {
     if (this.connecting) throw new Error('Wait for USB setup to finish before printing.');
-    const s = this.settings.value;
+    if (this.finishChoice) throw new Error('Finish choosing a printer for the previous bill first.');
+    const current = this.settings.value;
+    const s = this.windowsApp && this.offerUsbSetup && !current.keepBrowser ? await this.choosePrinter('report') : current;
+    if (!s) return;
     if (s.method === 'none') throw new Error('This device is set not to print. Change it under Settings → Printer.');
     const shop = await this.shops.receipt();
+    if (s !== this.settings.value) throw new Error('Printer settings changed. Check the active printer before printing.');
     if (s.method === 'browser' || this.graphics(s)) {
       await this.sendLayout({ kind: 'doc', doc, shop, paper: s.paper }, s);
       return;
@@ -205,7 +214,7 @@ export class ReceiptPrintService {
     if (s.method === 'none') throw new Error('Choose how this device prints first.');
     const shop = await this.shops.receipt();
     if (s.method === 'browser' || this.graphics(s)) {
-      const label = s.method === 'browser' ? 'BROWSER TEST' : 'USB TEST';
+      const label = s.method !== 'browser' ? 'USB TEST' : this.desktop ? 'SYSTEM TEST' : 'BROWSER TEST';
       await this.sendLayout({ kind: 'test', label, shop, paper: s.paper }, s);
       return;
     }
@@ -229,6 +238,9 @@ export class ReceiptPrintService {
   /* ── Print Bridge ─────────────────────────────────────────── */
 
   async bridgeHealth(s: PrinterSettings = this.settings.value): Promise<{ version: string; platform: string }> {
+    if (this.windowsApp && this.desktop && s.target.type === 'system') {
+      return { version: this.desktop.version, platform: this.desktop.platform };
+    }
     // On first use the cashier may need to answer a browser permission prompt.
     const body = await this.bridge(s, '/health', { method: 'GET' }, 30000);
     if (body.name !== 'kovais-print-bridge' || typeof body.version !== 'string' || typeof body.platform !== 'string') {
@@ -238,6 +250,7 @@ export class ReceiptPrintService {
   }
 
   async bridgePrinters(s: PrinterSettings = this.settings.value): Promise<BridgePrinter[]> {
+    if (this.windowsApp && this.desktop && s.target.type === 'system') return this.desktop.printers();
     const body = await this.bridge(s, '/printers', { method: 'GET' }, 20000);
     if (!Array.isArray(body.printers) || !body.printers.every((p: BridgePrinter) =>
       typeof p?.name === 'string' && p.name.trim() &&
@@ -290,12 +303,16 @@ export class ReceiptPrintService {
       if (t.type === 'system' ? !t.name : !t.host) {
         throw new Error('Choose the receipt printer under Settings → Printer.');
       }
-      // Each copy can spend up to 30 seconds in the local print queue.
-      const result = await this.bridge(s, '/print', {
-        method: 'POST',
-        body: JSON.stringify({ printer: t, data: this.printer.toBase64(bytes), copies }),
-      }, copies * 30000 + 10000);
-      if (result.bytes !== bytes.byteLength || result.copies !== copies) {
+      const data = this.printer.toBase64(bytes);
+      // A rejected or timed-out Windows job may have spooled. Never fall
+      // through to the web helper or dialog and accidentally send a second copy.
+      const result = this.windowsApp && this.desktop && t.type === 'system'
+        ? await this.desktop.print({ name: t.name, data, copies })
+        : await this.bridge(s, '/print', {
+            method: 'POST',
+            body: JSON.stringify({ printer: t, data, copies }),
+          }, copies * 30000 + 10000);
+      if (result?.bytes !== bytes.byteLength || result.copies !== copies) {
         throw new Error('The printer helper did not confirm the full receipt. Check the print queue before retrying.');
       }
       return;
