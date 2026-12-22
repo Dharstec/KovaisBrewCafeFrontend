@@ -1,3 +1,4 @@
+import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -28,7 +29,7 @@ describe('Owner access in Users & roles', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [UsersPage],
-      providers: [provideHttpClient(), provideHttpClientTesting()]
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
     });
     http = TestBed.inject(HttpTestingController);
     auth = TestBed.inject(AuthApi);
@@ -49,10 +50,9 @@ describe('Owner access in Users & roles', () => {
     return fixture;
   }
 
-  it('gives the protected owner all menu options and confirms before revoking access', () => {
+  it('keeps the protected owner out of the POS menu and confirms before revoking access', () => {
     const fixture = render(owner);
-    expect(auth.getMenu().Billing).toBeTrue();
-    expect(auth.getMenu().Material).toBeTrue();
+    expect(auth.getMenu()).toEqual({});
     const rows = fixture.nativeElement.querySelectorAll('.up-row');
     expect(rows[0].textContent).toContain('Super Admin');
     expect(rows[0].querySelectorAll('button').length).toBe(0);

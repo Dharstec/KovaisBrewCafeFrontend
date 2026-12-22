@@ -1,0 +1,72 @@
+<div *ngIf="tab" class="ui-page" [class.account-page]="tab === 'account'">
+  <a class="back" routerLink="/cafes">← Cafés</a>
+
+  <ng-container *ngIf="tab === 'account'">
+    <div class="ui-page-head"><h1>My account</h1></div>
+    <app-password-form></app-password-form>
+  </ng-container>
+
+  <ng-container *ngIf="tab === 'receipt'">
+    <div class="ui-page-head">
+      <div>
+        <h1>Outlet details</h1>
+        <p *ngIf="shop" class="identity">
+          <span *ngIf="cafeName">{{ cafeName }} · </span><strong>{{ shop.name }}</strong> ({{ shop.code }})
+        </p>
+      </div>
+    </div>
+    <div class="ui-empty" role="status" *ngIf="shopLoading">Loading outlet…</div>
+    <div class="ui-error" role="alert" *ngIf="shopError && !shop">
+      {{ shopError }} <button class="btn btn-ghost btn-sm" type="button" (click)="loadShop()">Retry</button>
+    </div>
+
+    <form *ngIf="shop" class="ui-card" (ngSubmit)="saveShop()">
+      <fieldset [disabled]="shopSaving">
+        <legend>Outlet profile</legend>
+        <div class="ui-form-grid">
+          <div class="ui-field">
+            <label class="ui-label" for="sh-name">Outlet name</label>
+            <input id="sh-name" class="ui-input" name="name" [(ngModel)]="shopForm.name" maxlength="150" required />
+          </div>
+          <div class="ui-field">
+            <label class="ui-label" for="sh-phone">Phone</label>
+            <input id="sh-phone" class="ui-input" type="tel" name="phone" [(ngModel)]="shopForm.phone" maxlength="30" placeholder="+91 …" />
+          </div>
+          <div class="ui-field span-2">
+            <label class="ui-label" for="sh-addr">Address</label>
+            <textarea id="sh-addr" class="ui-input" name="address" rows="2" [(ngModel)]="shopForm.address" maxlength="300" placeholder="Street, locality and city"></textarea>
+          </div>
+          <div class="ui-field">
+            <label class="ui-label" for="sh-gst">GSTIN</label>
+            <input id="sh-gst" class="ui-input upper" name="gstin" [(ngModel)]="shopForm.gstin" maxlength="15" placeholder="15 characters" />
+          </div>
+          <div class="ui-field">
+            <label class="ui-label" for="sh-fssai">FSSAI licence no.</label>
+            <input id="sh-fssai" class="ui-input" name="fssai" [(ngModel)]="shopForm.fssai_no" maxlength="17" placeholder="14 digits" inputmode="numeric" />
+          </div>
+        </div>
+      </fieldset>
+      <fieldset [disabled]="shopSaving">
+        <legend>Receipt text</legend>
+        <div class="ui-form-grid">
+          <div class="ui-field">
+            <label class="ui-label" for="sh-title">Receipt heading</label>
+            <input id="sh-title" class="ui-input" name="title" [(ngModel)]="shopForm.receipt_title" maxlength="60" placeholder="Defaults to the outlet name" />
+          </div>
+          <div class="ui-field">
+            <label class="ui-label" for="sh-social">Instagram / social</label>
+            <input id="sh-social" class="ui-input" name="social" [(ngModel)]="shopForm.receipt_social" maxlength="60" placeholder="@yourcafe" />
+          </div>
+          <div class="ui-field span-2">
+            <label class="ui-label" for="sh-foot">Thank-you line</label>
+            <input id="sh-foot" class="ui-input" name="footer" [(ngModel)]="shopForm.receipt_footer" maxlength="120" placeholder="Thank you! Visit again" />
+          </div>
+        </div>
+      </fieldset>
+      <div class="ui-error" role="alert" *ngIf="shopError">{{ shopError }}</div>
+      <div class="form-foot">
+        <button class="btn btn-primary" type="submit" [disabled]="shopSaving">{{ shopSaving ? 'Saving…' : 'Save outlet details' }}</button>
+      </div>
+    </form>
+  </ng-container>
+</div>

@@ -1,5 +1,4 @@
 :host { display: block; position: sticky; top: 0; z-index: 500; }
-[hidden] { display: none !important; }
 .topbar {
   display: flex;
   align-items: center;
@@ -50,7 +49,7 @@ svg {
 [data-panel] { position: relative; }
 .more { height: 100%; }
 .tools { display: flex; gap: 12px; align-items: center; margin-left: auto; }
-.shop-trigger, .profile-trigger { display: flex; padding-inline: 8px; }
+.profile-trigger { display: flex; padding-inline: 8px; }
 .shop-name, .user-name { overflow: hidden; text-overflow: ellipsis; max-width: 162px; }
 .user-name { max-width: 100px; }
 .theme-toggle, .menu-btn { width: 38px; }
@@ -75,9 +74,6 @@ svg {
   h3 { margin: 10px 10px 6px; font-size: 12px; color: var(--text-muted); font-weight: 550; }
 }
 .more .popup { top: calc(100% - 4px); left: 0; right: auto; width: 200px; }
-.shop-menu { max-height: min(65vh, 440px); overflow-y: auto; }
-.shop-menu button { white-space: normal; overflow-wrap: anywhere; }
-.shop-menu svg { margin-left: auto; }
 .popup .active, .nav-mobile .active { color: var(--brand-primary); background: var(--brand-light); font-weight: 650; }
 .identity {
   overflow-wrap: anywhere;
@@ -133,13 +129,9 @@ svg {
   .tools { gap: 1px; }
   [data-panel=profile] { padding: 0; border: 0; }
   .profile-trigger { margin: 0; padding: 0; width: 38px; }
-  .shop-menu { position: fixed; top: var(--topbar-height); right: 10px; }
   .shop-name { max-width: 19vw; }
-  .shop-trigger { gap: 4px; padding: 0 5px; }
 }
 @media (max-width: 510px) {
-  .shop-trigger > svg:first-child { display: none; }
-  .full-name { display: none; }
   .shop-name { max-width: 16vw; }
 }
 @media (max-width: 374px) {
@@ -159,7 +151,6 @@ svg {
 @media (max-width: 1480px) {
   :host(.offline) .user-name,
   :host(.offline) .profile-trigger .chevron { display: none; }
-  :host(.offline:not(.side-layout)) .full-name { display: none; }
 }
 @media (max-width: 1199px) {
   :host(.offline:not(.side-layout)) .shop-name { max-width: 66px; }

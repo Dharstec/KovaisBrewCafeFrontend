@@ -3,8 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { AuthApi, sessionContext } from '../../core/api/auth.api';
-import { Shop, ShopApi, ShopUpdate } from '../../core/api/shop.api';
+import { PasswordFormComponent } from './password-form.component';
 import { apiErrorMessage } from '../../core/api/api-error';
 import { ToastService } from '../../core/services/toast.service';
 import {
@@ -14,24 +13,15 @@ import { DOTS_PER_MM } from '../../core/services/receipt-raster';
 import { BridgePrinter, isPos58Usb, pos58Settings, printerFault, WINDOWS_KIT } from '../../core/services/pos58';
 import { Pos58SetupComponent } from '../../shared/pos58-setup.component';
 import { ReceiptPrintService } from '../../core/services/receipt-print.service';
-import { ShopProfileService, toReceiptShop } from '../../core/services/shop-profile.service';
-import { DEFAULT_COLUMNS, PaperWidth, ReceiptShop } from '../../core/services/printer.service';
+import { DEFAULT_COLUMNS, PaperWidth } from '../../core/services/printer.service';
 
-type SettingsTab = 'printer' | 'receipt' | 'account';
+type SettingsTab = 'printer' | 'account';
 type BridgeState = 'unknown' | 'checking' | 'ok' | 'down';
 
-const TABS: SettingsTab[] = ['printer', 'receipt', 'account'];
-
-/**
- * Settings
- *  • Printer — how THIS device prints (kept in this browser)
- *  • Receipt — the shop details printed on every receipt (admin)
- *  • Account — change your own password
- */
 @Component({
   standalone: true,
   selector: 'app-settings-page',
-  imports: [CommonModule, FormsModule, Pos58SetupComponent],
+  imports: [CommonModule, FormsModule, Pos58SetupComponent, PasswordFormComponent],
   templateUrl: './settings.page.html',
   styleUrls: ['./settings.page.scss']
 })
@@ -41,17 +31,11 @@ export class SettingsPage implements OnInit {
   private router     = inject(Router);
   private destroyRef = inject(DestroyRef);
   private store      = inject(PrinterSettingsService);
-  private shopApi    = inject(ShopApi);
-  private profile    = inject(ShopProfileService);
-  private auth       = inject(AuthApi);
   private toast      = inject(ToastService);
   readonly receiptPrint = inject(ReceiptPrintService);
   readonly desktop = this.receiptPrint.desktop;
   readonly windowsApp = this.receiptPrint.windowsApp;
 
-  readonly isSuperAdmin = this.auth.isSuperAdmin();
-  get canEditOutlet() { return this.isSuperAdmin && this.auth.hasOutlet(); }
-  readonly user = this.auth.getUser();
   readonly isAndroid = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
   readonly kit = WINDOWS_KIT;
   readonly siteOrigin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -97,41 +81,17 @@ export class SettingsPage implements OnInit {
   private listed = false;
   private connectionId = 0;
 
-  /* ══════════════ receipt (shop) ══════════════ */
-  shop: Shop | null = null;
-  shopForm: Required<ShopUpdate> = this.blankShop();
-  shopLoading = false;
-  shopSaving = false;
-  shopError = '';
-
-  /* ══════════════ account ══════════════ */
-  currentPassword = '';
-  newPassword = '';
-  confirmPassword = '';
-  showPasswords = false;
-  passwordSaving = false;
-  passwordError = '';
-
   ngOnInit() {
     this.readTarget(this.s.target);
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(q => {
-      const t = q.get('tab') as SettingsTab | null;
-      this.openTab(t && TABS.includes(t) ? t : 'printer', false);
+      this.tab = q.get('tab') === 'account' ? 'account' : 'printer';
     });
     if (this.tab === 'printer' && this.nativeQueue) void this.listPrinters();
   }
 
-  setTab(t: SettingsTab) {
-    this.openTab(t, true);
-  }
-
-  private openTab(t: SettingsTab, updateUrl: boolean) {
-    if (t === 'receipt' && !this.canEditOutlet) t = 'printer';
-    this.tab = t;
-    if (t === 'receipt' && !this.shop && !this.shopLoading) this.loadShop();
-    if (updateUrl) {
-      this.router.navigate([], { relativeTo: this.route, queryParams: { tab: t }, replaceUrl: true });
-    }
+  setTab(tab: SettingsTab) {
+    this.tab = tab;
+    this.router.navigate([], { relativeTo: this.route, queryParams: { tab }, replaceUrl: true });
   }
 
   /* ══════════════ printer ══════════════ */
@@ -371,105 +331,5 @@ export class SettingsPage implements OnInit {
     } finally {
       if (id === this.connectionId) this.loadingPrinters = false;
     }
-  }
-
-  /* ══════════════ receipt (shop details) ══════════════ */
-  private blankShop(): Required<ShopUpdate> {
-    return { name: '', address: '', phone: '', gstin: '', fssai_no: '', receipt_title: '', receipt_footer: '', receipt_social: '' };
-  }
-
-  loadShop() {
-    this.shopLoading = true;
-    this.shopError = '';
-    this.shopApi.current().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: res => {
-        this.shopLoading = false;
-        this.shop = res.data;
-        const d = res.data;
-        this.shopForm = {
-          name: d.name || '', address: d.address || '', phone: d.phone || '', gstin: d.gstin || '',
-          fssai_no: d.fssai_no || '', receipt_title: d.receipt_title || '', receipt_footer: d.receipt_footer || '',
-          receipt_social: d.receipt_social || '',
-        };
-      },
-      error: err => {
-        this.shopLoading = false;
-        this.shopError = apiErrorMessage(err, 'Could not load the shop details.');
-      }
-    });
-  }
-
-  /** What the top and bottom of a receipt will say with the form as it is. */
-  get preview(): ReceiptShop {
-    return toReceiptShop({ ...this.shop, ...this.shopForm } as Partial<Shop>, this.user?.cafe_name);
-  }
-
-  saveShop() {
-    const shop = this.shop;
-    if (!shop || this.shopSaving || !this.canEditOutlet) return;
-    const f = this.shopForm;
-    if (!f.name.trim()) { this.shopError = 'The shop name is required.'; return; }
-    const body: ShopUpdate = {
-      name: f.name.trim(),
-      address: f.address?.trim() || null,
-      phone: f.phone?.trim() || null,
-      gstin: f.gstin?.trim().toUpperCase() || null,
-      fssai_no: f.fssai_no?.replace(/\s+/g, '') || null,
-      receipt_title: f.receipt_title?.trim() || null,
-      receipt_footer: f.receipt_footer?.trim() || null,
-      receipt_social: f.receipt_social?.trim() || null,
-    };
-    this.shopSaving = true;
-    this.shopError = '';
-    const session = sessionContext();
-    this.shopApi.update(shop.id, body).subscribe({
-      next: res => {
-        this.shopSaving = false;
-        if (!this.auth.isCurrentSession(session)) return;
-        this.shop = res.data;
-        this.profile.remember(res.data);
-        this.auth.notifyShopsChanged();
-        this.toast.success('Receipt details saved', 'New receipts use them straight away.');
-      },
-      error: err => {
-        this.shopSaving = false;
-        this.shopError = apiErrorMessage(err, 'Could not save.');
-      }
-    });
-  }
-
-  /* ══════════════ account ══════════════ */
-  get passwordProblem(): string {
-    if (!this.newPassword) return '';
-    if (this.newPassword.length < 8) return 'At least 8 characters.';
-    if (this.newPassword.length > 72) return 'At most 72 characters.';
-    if (this.newPassword === this.currentPassword) return 'Choose a password different from the current one.';
-    if (this.confirmPassword && this.confirmPassword !== this.newPassword) return 'The two new passwords do not match.';
-    return '';
-  }
-
-  get canChangePassword(): boolean {
-    return !!this.currentPassword && this.newPassword.length >= 8 && this.newPassword === this.confirmPassword
-      && !this.passwordProblem && !this.passwordSaving;
-  }
-
-  changePassword() {
-    if (!this.canChangePassword) return;
-    this.passwordSaving = true;
-    this.passwordError = '';
-    const session = sessionContext();
-    this.auth.changePassword(this.currentPassword, this.newPassword).subscribe({
-      next: res => {
-        this.passwordSaving = false;
-        if (!this.auth.isCurrentSession(session)) return;
-        if (res.accessToken) this.auth.updateToken(res.accessToken);
-        this.currentPassword = this.newPassword = this.confirmPassword = '';
-        this.toast.success('Password changed', 'Your other devices have been signed out.');
-      },
-      error: err => {
-        this.passwordSaving = false;
-        this.passwordError = apiErrorMessage(err, 'Could not change the password.');
-      }
-    });
   }
 }

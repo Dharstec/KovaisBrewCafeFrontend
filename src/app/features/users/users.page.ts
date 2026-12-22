@@ -1,4 +1,5 @@
 import { Component, HostListener, OnInit, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthApi } from '../../core/api/auth.api';
@@ -32,7 +33,7 @@ interface Staff {
 @Component({
   standalone: true,
   selector: 'app-users-page',
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './users.page.html',
   styleUrls: ['./users.page.scss']
 })
@@ -45,7 +46,7 @@ export class UsersPage implements OnInit {
   readonly currentUserId = this.authApi.getUser()?.id ?? this.authApi.getUser()?.user_id;
   readonly isSuperAdmin = this.authApi.isSuperAdmin();
   readonly currentShopId = this.authApi.getCurrentShopId();
-  // This filters the directory only. It never changes the outlet used for billing.
+  // A directory filter never changes the selected outlet.
   outletFilter: number | null = this.currentShopId;
   revokingId: number | null = null;
 

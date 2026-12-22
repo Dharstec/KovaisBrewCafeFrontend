@@ -7,8 +7,6 @@ import { AuthApi } from '../../core/api/auth.api';
 import { Cafe, CafesApi, NewCafe, Outlet } from '../../core/api/cafes.api';
 import { apiErrorMessage } from '../../core/api/api-error';
 import { ToastService } from '../../core/services/toast.service';
-import { BillingStore } from '../../core/state/billing.store';
-import { DraftGuard } from '../billing/draft.guard';
 
 type Mode = 'create' | 'manage' | 'outlet' | 'access' | 'outletAccess';
 type Filter = 'All cafés' | 'Active' | 'Due in 7 days' | 'Expired' | 'Suspended';
@@ -27,20 +25,16 @@ export class CafesPage implements OnInit {
   private api = inject(CafesApi);
   private auth = inject(AuthApi);
   private router = inject(Router);
-  private guard = inject(DraftGuard);
-  private billing = inject(BillingStore);
   private changes = inject(ChangeDetectorRef);
   private toast = inject(ToastService);
   @ViewChild('editor', { static: true }) editor!: ElementRef<HTMLDialogElement>;
   readonly filters: Filter[] = ['All cafés', 'Active', 'Due in 7 days', 'Expired', 'Suspended'];
-  readonly money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 });
   filter: Filter = 'All cafés';
   query = '';
   cafes: Cafe[] = [];
   selected?: Cafe;
   selectedOutlet?: Outlet;
   expandedId?: number;
-  readonly currentShopId = this.auth.getCurrentShopId();
   mode: Mode = 'create';
   form = emptyForm();
   loading = false;
@@ -151,10 +145,6 @@ export class CafesPage implements OnInit {
     } else if (this.mode === 'outletAccess') {
       const shop = this.selectedOutlet;
       if (!shop) return;
-      if (shop.is_active && shop.id === this.currentShopId && (this.guard.writing || this.billing.getItems().length)) {
-        this.formError = 'Finish or hold the current order in Billing before disabling this outlet.';
-        return;
-      }
       request = this.api.setOutletAccess(c.id, shop.id, !shop.is_active);
       message = shop.is_active ? 'Outlet disabled' : 'Outlet enabled';
     } else {
@@ -168,16 +158,12 @@ export class CafesPage implements OnInit {
       next: () => {
         this.saving = false;
         this.close();
-        if (this.mode === 'outletAccess' && this.selectedOutlet?.id === this.currentShopId) {
-          this.auth.setOutletUnavailable(this.selectedOutlet.is_active);
-        }
         if (this.mode === 'outlet' || this.mode === 'outletAccess') {
           this.expandedId = c?.id;
         } else {
           this.query = '';
           this.filter = 'All cafés';
         }
-        this.auth.notifyShopsChanged();
         this.toast.success(message);
         this.load();
       },
@@ -188,20 +174,12 @@ export class CafesPage implements OnInit {
     });
   }
 
-  enter(cafe: Cafe, shopId: number, page: 'billing' | 'users' | 'settings') {
+  enter(cafe: Cafe, shopId: number, page: 'users' | 'details') {
     if (this.saving || this.loading || !this.auth.isCurrentSession() || !this.auth.isSuperAdmin()) return;
     if (!cafe.shops.some(s => s.id === shopId && s.is_active)) return;
-    const url = this.router.createUrlTree(['/', page], {
-      queryParams: page === 'settings' ? { tab: 'receipt' } : undefined
-    });
-    if (shopId === this.currentShopId) {
-      this.auth.setOutletUnavailable(false);
-      this.router.navigateByUrl(url);
-      return;
-    }
-    if (!this.guard.discardFor('switch shops')) return;
     this.auth.setCurrentShopId(shopId, cafe);
-    // Start a fresh view and clear any data held in the previous outlet's services.
-    window.location.assign(this.router.serializeUrl(url));
+    this.router.navigate([page === 'users' ? '/outlet-users' : '/outlet-details'], {
+      queryParams: { outlet: shopId }
+    });
   }
 }

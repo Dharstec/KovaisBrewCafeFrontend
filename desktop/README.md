@@ -4,11 +4,14 @@ The Windows and Mac apps bundle the same Angular production files as the website
 
 ## Getting started
 
-Version 1.0.2 needs the corresponding outlet access update on the server.
-Only the Super Admin can switch outlets. Use **Cafés → Outlets** to add or
+Version 1.0.3 needs the matching Super Admin update on the server.
+Sign in as Super Admin to open **Cafés** or **My account**. Use **Cafés → Outlets** to add or
 disable an outlet, edit receipt details, or open **Users** and assign its
 administrator. Each outlet admin can add and manage staff in their own
 outlet through **Outlet staff**. Disabled outlets keep their records.
+Use a separate outlet account for billing, sales reports and printer settings.
+
+## Set up a till
 
 1. On the Dell, run the Windows x64 installer and open **Kovais Brew POS** from Start. The older Chrome shortcut opens the website.
 2. Sign in with your café account and check the shop name. In the account menu, choose **Navigation** or **Appearance**. Use the button next to the page title to collapse the sidebar.

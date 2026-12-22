@@ -58,7 +58,8 @@
   font-size: 13px;
   color: var(--text-secondary);
   max-width: min(100%, 340px);
-  select { min-width: 0; }
+  span { flex: none; }
+  select { flex: 1; min-width: 0; }
 }
 
 button:disabled, select:disabled { opacity: .55; cursor: default; }
@@ -297,3 +298,6 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px s
   .up-btn--edit,
   .up-btn--delete { min-height: 34px; }
 }
+
+.back { display: inline-block; font-size: 14px; color: var(--brand-primary); margin-bottom: 16px; font-weight: 600; text-decoration: none; }
+.back:hover { text-decoration: underline; }

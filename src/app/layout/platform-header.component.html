@@ -1,0 +1,35 @@
+<header>
+  <a class="brand" routerLink="/cafes">
+    <img src="assets/brew-mark.svg" alt="" width="34" height="38">
+    <span><strong>Kovais Brew</strong>Super Admin</span>
+  </a>
+  <nav aria-label="Super Admin">
+    <a routerLink="/cafes" routerLinkActive="active" ariaCurrentWhenActive="page">Cafés</a>
+    <a routerLink="/account" routerLinkActive="active" ariaCurrentWhenActive="page">My account</a>
+  </nav>
+  <div class="profile">
+    <button class="profile-trigger" aria-label="Account menu" [title]="userName" [attr.aria-expanded]="open" (click)="open = !open">
+      <span class="avatar">{{ userName[0].toUpperCase() }}</span>
+      <span class="name">{{ userName }}</span>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    @if (open) {
+      <div class="profile-dropdown">
+        <strong>{{ userName }}</strong>
+        <div class="label">Appearance</div>
+        <div role="group" aria-label="Appearance">
+          @for (mode of appearances; track mode) {
+            <button (click)="theme.select(mode)" [attr.aria-pressed]="theme.choice() === mode">{{ mode }}</button>
+          }
+        </div>
+        @if (install.updateReady()) {
+          <button (click)="install.reload()">Restart to update</button>
+        }
+        <button class="logout" (click)="logout()">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h13l-5-5m5 5-5 5"/></svg>
+          Sign out
+        </button>
+      </div>
+    }
+  </div>
+</header>

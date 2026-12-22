@@ -9,7 +9,7 @@
         <section [attr.aria-label]="group.label">
           <h3>{{ group.label }}</h3>
           @for (link of group.links; track link.url) {
-            <a [hidden]="!canOpen(link.url)" [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page"
+            <a [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page"
                [attr.aria-label]="link.label" [title]="compact ? link.label : ''">
               <svg aria-hidden="true" viewBox="0 0 24 24"><path [attr.d]="link.icon"/></svg>
               <span>{{ link.label }}</span>
@@ -30,7 +30,7 @@
   </button>
   <div class="brand">
     <img src="assets/brew-mark.svg" alt="" width="36" height="40">
-    <span [title]="cafeName">@if (isSuperAdmin) { Kovais Brew<span class="full-name"> POS</span> } @else { {{ cafeName }} }</span>
+    <span [title]="cafeName">{{ cafeName }}</span>
   </div>
   @if (sideLayout) {
     <button class="side-toggle" (click)="selectNavigation(compact ? 'side' : 'compact')" aria-controls="side-nav"
@@ -45,7 +45,7 @@
   } @else {
   <nav class="nav-desktop" aria-label="Main navigation">
     @for (link of main; track link.url) {
-      <a [hidden]="!canOpen(link.url)" [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page">{{ link.label }}</a>
+      <a [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page">{{ link.label }}</a>
     }
     <div class="more" data-panel="more">
       <button class="hr-trigger" [class.active]="currentSection" [attr.aria-expanded]="panel === 'more'" (click)="toggle('more')">
@@ -55,7 +55,7 @@
       @if (panel === 'more') {
         <div class="popup">
           @for (link of more; track link.url) {
-            <a [hidden]="!canOpen(link.url)" [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="panel=null">
+            <a [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="panel=null">
               <svg aria-hidden="true" viewBox="0 0 24 24"><path [attr.d]="link.icon"/></svg>{{ link.label }}
             </a>
           }
@@ -71,31 +71,7 @@
         Offline
       </span>
     }
-    @if (canSwitchShop) {
-      <div data-panel="shop">
-        <button class="shop-trigger" (click)="toggle('shop')" [attr.aria-expanded]="panel === 'shop'"
-                [attr.aria-label]="'Switch shop, ' + currentShopName" [title]="currentShopName">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12v9h16v-9M4 3h16l2 6a3.3 3.3 0 0 1-6.7 0 3.3 3.3 0 0 1-6.6 0A3.3 3.3 0 0 1 2 9zM9 21v-6h6v6"/></svg>
-          <span class="shop-name">{{ currentShopName.split(',')[0] }}</span>
-          <svg aria-hidden="true" class="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-        @if (panel === 'shop') {
-          <div class="popup shop-menu">
-            <h3>Switch outlet</h3>
-            @for (shop of shops; track shop.id) {
-              <button (click)="switchShop(shop.id)" [attr.aria-pressed]="shop.id === currentShopId" [class.active]="shop.id === currentShopId">
-                {{ isSuperAdmin && shop.cafe_name && shop.cafe_name !== shop.name ? shop.cafe_name + ' · ' : '' }}{{ shop.name }}
-                @if (shop.id === currentShopId) {
-                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg>
-                }
-              </button>
-            }
-          </div>
-        }
-      </div>
-    } @else {
-      <span class="shop-name fixed-shop" [title]="currentShopName">{{ currentShopName.split(',')[0] }}</span>
-    }
+    <span class="shop-name fixed-shop" [title]="currentShopName">{{ currentShopName.split(',')[0] }}</span>
     <button class="theme-toggle" (click)="theme.toggle()" [attr.aria-label]="theme.dark() ? 'Use light mode' : 'Use dark mode'"
             [title]="theme.dark() ? 'Use light mode' : 'Use dark mode'">
       <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -172,7 +148,7 @@
       <button aria-label="Close menu" (click)="drawer.close()"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
     </header>
     @for (link of allLinks; track link.url) {
-      <a [hidden]="!canOpen(link.url)" [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="drawer.close()">
+      <a [routerLink]="link.url" routerLinkActive="active" ariaCurrentWhenActive="page" (click)="drawer.close()">
         <svg aria-hidden="true" viewBox="0 0 24 24"><path [attr.d]="link.icon"/></svg>
         {{ link.label }}
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m10 7 5 5-5 5"/></svg>

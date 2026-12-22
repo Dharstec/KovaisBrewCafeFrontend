@@ -5,14 +5,12 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { AuthApi } from '../../core/api/auth.api';
 import { Cafe } from '../../core/api/cafes.api';
 import { platformGuard } from '../../core/auth.guard';
-import { BillingStore } from '../../core/state/billing.store';
-import { DraftGuard } from '../billing/draft.guard';
 import { CafesPage } from './cafes.page';
 
 describe('Café administration', () => {
   let http: HttpTestingController;
   const provider = { role_type: 'Admin', is_super_admin: true, shop_id: null, id: 1 };
-  const cafe: Cafe = {
+  const cafe = {
     id: 2, name: 'River Coffee', plan: 'Monthly', expires_on: null, days_left: null,
     is_active: true, expired: false, admin_id: 3, admin_name: 'Maya', admin_email: 'maya@example.test',
     shops: [{ id: 8, name: 'East End', code: 'E', is_active: true }], user_count: 1, bill_count: 10, sales: 1250, last_sale_at: null
@@ -89,10 +87,7 @@ describe('Café administration', () => {
   });
 
   it('confirms the last outlet, permits cancellation and keeps disabled outlets available for reactivation', () => {
-    const auth = TestBed.inject(AuthApi);
-    spyOn(auth, 'getCurrentShopId').and.returnValue(8);
-    const notify = spyOn(auth, 'notifyShopsChanged');
-    const select = spyOn(auth, 'setCurrentShopId');
+    const select = spyOn(TestBed.inject(AuthApi), 'setCurrentShopId');
     const { root, panel, click, fixture } = openOutlets();
     const patch = () => http.expectOne(req => req.method === 'PATCH' && req.url.endsWith('/platform/cafes/2/shops/8'));
     click('.change-access');
@@ -106,7 +101,6 @@ describe('Café administration', () => {
     expect(disable.request.body).toEqual({ is_active: false });
     const disabled = { ...cafe.shops[0], is_active: false };
     disable.flush({ data: disabled });
-    expect(auth.hasOutlet()).toBeFalse();
     list().flush({ data: [{ ...cafe, shops: [disabled] }] });
     fixture.detectChanges();
     expect(root.querySelector('.outlet .badge')?.textContent).toContain('Disabled');
@@ -118,16 +112,13 @@ describe('Café administration', () => {
     const enable = patch();
     expect(enable.request.body).toEqual({ is_active: true });
     enable.flush({ data: cafe.shops[0] });
-    expect(auth.hasOutlet()).toBeTrue();
     list().flush({ data: [cafe] });
     fixture.detectChanges();
     expect(root.querySelector('.outlet .badge')?.textContent).toContain('Enabled');
-    expect(notify).toHaveBeenCalledTimes(2);
     expect(select).not.toHaveBeenCalled();
   });
 
   it('adds an outlet to the selected café and leaves its users one click away', () => {
-    const notify = spyOn(TestBed.inject(AuthApi), 'notifyShopsChanged');
     const { panel, root, fixture, click } = openOutlets();
     click('.outlet-head button');
     panel.form.name = 'Market Road';
@@ -142,11 +133,9 @@ describe('Café administration', () => {
     expect(root.querySelectorAll('.outlet').length).toBe(2);
     click('.outlet:last-child button');
     expect(enter).toHaveBeenCalledWith(jasmine.objectContaining({ id: 2 }), 9, 'users');
-    expect(notify).toHaveBeenCalledTimes(1);
   });
 
   it('leaves outlet access unchanged on failure and prevents duplicate requests', () => {
-    const notify = spyOn(TestBed.inject(AuthApi), 'notifyShopsChanged');
     const { panel, click } = openOutlets();
     click('.change-access');
     panel.save();
@@ -155,40 +144,47 @@ describe('Café administration', () => {
     expect(panel.formError).toBe('Try again');
     expect(panel.editor.nativeElement.open).toBeTrue();
     expect(panel.enabledCount(panel.cafes[0])).toBe(1);
-    expect(notify).not.toHaveBeenCalled();
+    http.expectNone(req => req.method === 'GET');
     panel.close();
   });
 
-  it('does not disable the current outlet with a draft or discard it when opening its users', () => {
-    const auth = TestBed.inject(AuthApi);
-    spyOn(auth, 'isSuperAdmin').and.returnValue(true);
-    spyOn(auth, 'getCurrentShopId').and.returnValue(8);
-    const navigate = spyOn(TestBed.inject(Router), 'navigateByUrl');
-    const cart = TestBed.inject(BillingStore);
-    const { panel, click } = openOutlets();
-    cart.add({ id: 1, name: 'Tea', price: 20 });
-    click('.change-access');
-    panel.save();
-    expect(panel.formError).toContain('order');
-    http.expectNone(req => req.method === 'PATCH');
-    panel.close();
-    panel.enter(cafe, 8, 'users');
-    expect(navigate.calls.mostRecent().args[0].toString()).toBe('/users');
-    expect(cart.getItems().length).toBe(1);
+  it('keeps even legacy sales data and POS actions out of the administration directory', () => {
+    const { root } = openOutlets();
+    expect(root.textContent).not.toMatch(/lifetime sales|1250|₹|\bbills?\b|Open POS|Current outlet/i);
+    const actions = Array.from(root.querySelectorAll('.outlet button'), b => b.textContent?.trim());
+    expect(actions).toEqual(['Users', 'Details', 'Disable']);
   });
 
-  it('rejects disabled or mismatched outlets before asking to discard a draft', () => {
+  it('opens only the selected outlet’s administration pages', () => {
     const auth = TestBed.inject(AuthApi);
     spyOn(auth, 'isSuperAdmin').and.returnValue(true);
-    spyOn(auth, 'getCurrentShopId').and.returnValue(12);
     const select = spyOn(auth, 'setCurrentShopId');
-    const guard = spyOn(TestBed.inject(DraftGuard), 'discardFor').and.returnValue(false);
+    const navigate = spyOn(TestBed.inject(Router), 'navigate');
+    const { click } = openOutlets();
+    click('.outlet .actions button:first-child');
+    expect(select).toHaveBeenCalledBefore(navigate);
+    expect(select).toHaveBeenCalledWith(8, cafe);
+    expect(navigate).toHaveBeenCalledWith(['/outlet-users'], { queryParams: { outlet: 8 } });
+    click('.outlet .actions button:nth-child(2)');
+    expect(navigate).toHaveBeenCalledWith(['/outlet-details'], { queryParams: { outlet: 8 } });
+    expect(navigate).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects disabled or mismatched outlets, stale sessions and non-owner access', () => {
+    const auth = TestBed.inject(AuthApi);
+    const owner = spyOn(auth, 'isSuperAdmin').and.returnValue(true);
+    const current = spyOn(auth, 'isCurrentSession').and.returnValue(true);
+    const select = spyOn(auth, 'setCurrentShopId');
+    const navigate = spyOn(TestBed.inject(Router), 'navigate');
     const { panel } = openOutlets();
     panel.enter({ ...cafe, shops: [{ ...cafe.shops[0], is_active: false }] }, 8, 'users');
-    panel.enter(cafe, 7, 'billing');
-    expect(guard).not.toHaveBeenCalled();
+    panel.enter(cafe, 7, 'details');
+    current.and.returnValue(false);
     panel.enter(cafe, 8, 'users');
-    expect(guard).toHaveBeenCalledOnceWith('switch shops');
+    current.and.returnValue(true);
+    owner.and.returnValue(false);
+    panel.enter(cafe, 8, 'details');
     expect(select).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
   });
 });

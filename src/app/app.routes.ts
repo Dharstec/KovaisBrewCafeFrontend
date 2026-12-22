@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, adminGuard, managerGuard, platformGuard } from './core/auth.guard';
+import { authGuard, adminGuard, managerGuard, platformGuard, outletGuard } from './core/auth.guard';
 import type { BillingPage } from './features/billing/billing.page';
 
 export const routes: Routes = [
@@ -28,8 +28,30 @@ export const routes: Routes = [
 
   {
     path: 'cafes',
+    data: { platform: true },
     canActivate: [authGuard, platformGuard],
     loadComponent: () => import('./features/cafes/cafes.page').then(m => m.CafesPage)
+  },
+
+  {
+    path: 'account',
+    data: { platform: true, platformTab: 'account' },
+    canActivate: [authGuard, platformGuard],
+    loadComponent: () => import('./features/settings/platform-settings.page').then(m => m.PlatformSettingsPage)
+  },
+  {
+    path: 'outlet-users',
+    data: { platform: true },
+    canActivate: [authGuard, platformGuard, outletGuard],
+    runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+    loadComponent: () => import('./features/users/users.page').then(m => m.UsersPage)
+  },
+  {
+    path: 'outlet-details',
+    data: { platform: true, platformTab: 'receipt' },
+    canActivate: [authGuard, platformGuard, outletGuard],
+    runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+    loadComponent: () => import('./features/settings/platform-settings.page').then(m => m.PlatformSettingsPage)
   },
 
   {

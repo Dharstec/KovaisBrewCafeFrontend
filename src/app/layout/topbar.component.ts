@@ -1,6 +1,5 @@
 import { Component, DestroyRef, ElementRef, HostListener, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, EMPTY, startWith, switchMap } from 'rxjs';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthApi } from '../core/api/auth.api';
 import { ShopApi } from '../core/api/shop.api';
@@ -9,7 +8,7 @@ import { AppInstallService } from '../core/services/app-install.service';
 import { ThemeService } from '../core/services/theme.service';
 import { DraftGuard } from '../features/billing/draft.guard';
 
-type Panel = 'more' | 'profile' | 'shop';
+type Panel = 'more' | 'profile';
 type Navigation = 'top' | 'side' | 'compact' | 'auto';
 const NAVIGATION_KEY = 'kb_navigation';
 
@@ -52,9 +51,8 @@ export class TopbarComponent implements OnInit {
   readonly appearances = ['light', 'dark', 'system'] as const;
   readonly userName = this.auth.getUser()?.user_name || 'User';
   readonly isAdmin = this.auth.isAdmin();
-  readonly isSuperAdmin = this.auth.isSuperAdmin();
-  readonly cafeName = this.isSuperAdmin ? 'Kovais Brew POS' : this.auth.getUser()?.cafe_name || 'Kovai’s Brew Café';
-  readonly userRole = this.isSuperAdmin ? 'Super Admin' : this.isAdmin ? 'Outlet admin' : this.auth.isManagerOrAdmin() ? 'Manager' : 'Staff';
+  readonly cafeName = this.auth.getUser()?.cafe_name || 'Kovai’s Brew Café';
+  readonly userRole = this.isAdmin ? 'Outlet admin' : this.auth.isManagerOrAdmin() ? 'Manager' : 'Staff';
   private readonly menu = this.auth.getMenu();
 
   private readonly sales = [
@@ -72,21 +70,19 @@ export class TopbarComponent implements OnInit {
     { url: '/reports', label: 'Reports', visible: this.auth.isManagerOrAdmin(), icon: 'M4 4v16h17M9 15v-4m5 4V4m5 11V8' },
   ].filter(link => link.visible);
   private readonly management = [
-    { url: '/cafes', label: 'Cafés', visible: this.isSuperAdmin, icon: 'M3 9l2-6h14l2 6M5 12v9h14v-9M9 21v-6h6v6M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M9 9l1-6m5 6-1-6' },
     { url: '/coupons', label: 'Coupons', visible: this.isAdmin, icon: 'M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4zM15 5v2m0 4v2m0 4v2' },
-    { url: '/users', label: this.isSuperAdmin ? 'Users & roles' : 'Outlet staff', visible: this.isAdmin, icon: 'M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M5 7a4 4 0 1 0 8 0 4 4 0 0 0-8 0M16 3a4 4 0 0 1 0 8m2 3q4 1 4 6' },
+    { url: '/users', label: 'Outlet staff', visible: this.isAdmin, icon: 'M2 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M5 7a4 4 0 1 0 8 0 4 4 0 0 0-8 0M16 3a4 4 0 0 1 0 8m2 3q4 1 4 6' },
     { url: '/settings', label: 'Settings', visible: true, icon: 'M3 7h9m5 0h4M3 17h4m5 0h9M12 7a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M7 17a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0' }
   ].filter(link => link.visible);
-  readonly main = [...this.management.filter(l => l.url === '/cafes'), ...this.sales, ...this.catalogue];
-  readonly more = [...this.operations, ...this.management.filter(l => l.url !== '/cafes')];
+  readonly main = [...this.sales, ...this.catalogue];
+  readonly more = [...this.operations, ...this.management];
   readonly allLinks = [...this.main, ...this.more];
   readonly groups = [
     { label: 'Sales', links: this.sales },
     { label: 'Operations', links: [...this.catalogue, ...this.operations] },
     { label: 'Management', links: this.management }
   ].filter(group => group.links.length);
-  readonly currentShopId = this.auth.getCurrentShopId();
-  shops: { id: number; name: string; cafe_id?: number; cafe_name?: string }[] = [];
+  currentShopName = `Shop ${this.auth.getCurrentShopId()}`;
   panel: Panel | null = null;
 
   constructor() {
@@ -112,40 +108,16 @@ export class TopbarComponent implements OnInit {
   @HostListener('window:offline')
   checkNetwork(): void { this.offline = !navigator.onLine; }
 
-  get currentShopName(): string {
-    if (this.isSuperAdmin && !this.auth.hasOutlet()) return this.shops.length ? 'Choose outlet' : 'No active outlet';
-    return this.shops.find(s => s.id === this.currentShopId)?.name || `Shop ${this.currentShopId}`;
-  }
-
-  get canSwitchShop(): boolean {
-    return this.isSuperAdmin && this.shops.length > 0 && (this.shops.length > 1 || !this.auth.hasOutlet());
-  }
-
-  canOpen(url: string): boolean {
-    return !this.isSuperAdmin || url === '/cafes' || url === '/settings' || this.auth.hasOutlet();
-  }
-
   get currentSection(): string | undefined {
     const links = this.sideLayout ? this.allLinks : this.more;
     return links.find(link => this.router.isActive(link.url, false))?.label;
   }
 
   ngOnInit(): void {
-    if (this.isSuperAdmin) {
-      this.auth.shopsChanged.pipe(
-        startWith(undefined),
-        switchMap(() => this.auth.getShops().pipe(catchError(() => EMPTY))),
-        takeUntilDestroyed(this.destroyRef)
-      ).subscribe(res => {
-        this.shops = res?.data || [];
-        this.auth.setOutletUnavailable(!this.shops.some(shop => shop.id === this.currentShopId));
-      });
-    } else {
-      this.shopApi.current().subscribe({
-        next: res => { this.shops = [res.data]; },
-        error: () => {}
-      });
-    }
+    this.shopApi.current().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: res => { this.currentShopName = res.data.name; },
+      error: () => {}
+    });
   }
 
   @HostListener('document:click', ['$event'])
@@ -165,16 +137,6 @@ export class TopbarComponent implements OnInit {
 
   toggle(panel: Panel): void {
     this.panel = this.panel === panel ? null : panel;
-  }
-
-  switchShop(shopId: number): void {
-    this.panel = null;
-    if (!this.isSuperAdmin || shopId === this.currentShopId || !this.auth.isCurrentSession()) return;
-    const shop = this.shops.find(s => s.id === shopId);
-    if (!shop || !this.draft.discardFor('switch shops')) return;
-    this.auth.setCurrentShopId(shopId, shop.cafe_id && shop.cafe_name
-      ? { id: shop.cafe_id, name: shop.cafe_name } : undefined);
-    window.location.reload();
   }
 
   logout(): void {

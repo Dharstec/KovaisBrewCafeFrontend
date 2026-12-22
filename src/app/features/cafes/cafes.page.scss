@@ -65,7 +65,7 @@ strong { font-weight: 650; }
 .outlets li { list-style: none; border-top: 1px solid var(--color-border); }
 .outlet-info { flex: 1; min-width: 0; justify-content: space-between; margin-right: 24px; }
 .outlet-info > div { min-width: 0; }
-.outlet .actions { min-width: 327px; }
+.outlet .actions { min-width: 236px; }
 .change-access { color: var(--brand-primary); min-width: 76px; }
 .notice { padding: 11px 14px; font-size: 13px; color: var(--color-warn); background: var(--color-warn-bg); }
 dialog .notice { border-radius: 8px; }
@@ -123,13 +123,12 @@ footer { justify-content: flex-end; border-top: 1px solid var(--color-border); b
 @container (max-width: 650px) {
   .outlet { flex-direction: column; align-items: stretch; }
   .outlet-info { margin-right: 0; }
-  .outlet .actions { min-width: 0; }
-  .outlet .actions button { flex: 1; min-height: 40px; }
+  .outlet .actions { min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .outlet .actions button { min-width: 0; min-height: 40px; }
+  .outlet .actions button:only-child { grid-column: 1 / -1; }
   .outlet-head, .outlets li { padding: 12px; }
 }
 @container (max-width: 405px) {
-  .outlet .actions { display: grid; grid-template-columns: 1fr 1fr; }
-  .outlet .actions button:only-child { grid-column: 1 / -1; }
   .outlet-head h2 span { display: none; }
   .outlet-head button { gap: 5px; }
 }

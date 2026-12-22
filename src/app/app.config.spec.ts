@@ -36,9 +36,31 @@ describe('Account and café changes at a shared till', () => {
     http = TestBed.inject(HttpTestingController);
     profile = TestBed.inject(ShopProfileService);
     auth.saveSession({ accessToken: 'first', user_data: user });
+    auth.setCurrentShopId(8, { id: 2, name: 'River Café' });
   });
 
   afterEach(() => http.verify());
+
+  it('ignores legacy defaults and shop permissions when signing in as Super Admin', () => {
+    auth.saveSession({ accessToken: 'owner', user_data: {
+      ...user, menu: { side_menu: { Billing: true, Material: true } }
+    } });
+    expect(auth.getCurrentShopId()).toBe(0);
+    expect(localStorage.getItem('shop_id')).toBeNull();
+    expect(auth.getMenu()).toEqual({});
+  });
+
+  it('keeps the selected outlet off platform and personal account requests', () => {
+    for (const path of ['/platform/cafes', '/me/password', '/users', '/roles', '/shops/current']) {
+      const endpoint = environment.apiUrl + path;
+      client.get(endpoint).subscribe();
+      const request = http.expectOne(endpoint);
+      expect(request.request.headers.get('Authorization')).toBe('Bearer first');
+      expect(request.request.headers.get('X-Shop-Id')).toBe(
+        ['/platform/cafes', '/me/password'].includes(path) ? null : '8');
+      request.flush({});
+    }
+  });
 
   it('keeps an outlet admin in the assigned outlet even when asked to switch', () => {
     auth.saveSession({ accessToken: 'staff', user_data: { ...user, is_super_admin: false, shop_id: 8 } });
@@ -134,7 +156,7 @@ describe('Account and café changes at a shared till', () => {
   });
 
   it('accepts a signed-in legacy shop without printing another business when offline', async () => {
-    auth.saveSession({ accessToken: 'legacy', user_data: { ...user, cafe_id: undefined, cafe_name: undefined, shop_id: 8 } });
+    auth.saveSession({ accessToken: 'legacy', user_data: { ...user, is_super_admin: false, cafe_id: undefined, cafe_name: undefined, shop_id: 8 } });
     const pending = profile.refresh();
     http.expectOne(url).error(new ProgressEvent('error'));
     expect(await pending).toEqual(DEFAULT_RECEIPT_SHOP);

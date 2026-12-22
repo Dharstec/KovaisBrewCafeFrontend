@@ -8,15 +8,18 @@ export function authGuard(route: ActivatedRouteSnapshot) {
   const auth = inject(AuthApi);
   const router = inject(Router);
 
-  if (auth.isLoggedIn()) {
-    if (auth.isSuperAdmin() && !auth.hasOutlet() &&
-        !['cafes', 'settings'].includes(route.routeConfig?.path || '')) {
-      return router.parseUrl('/cafes');
-    }
-    return true;
-  }
+  if (!auth.isLoggedIn()) return router.parseUrl('/login');
+  // A selected outlet scopes administration only. It never grants access to the till.
+  if (auth.isSuperAdmin() && route.data['platform'] !== true) return router.parseUrl('/cafes');
+  return true;
+}
 
-  return router.parseUrl('/login');
+export function outletGuard(route: ActivatedRouteSnapshot) {
+  const auth = inject(AuthApi);
+  const ids = route.queryParamMap.getAll('outlet');
+  const id = auth.getCurrentShopId();
+  return (auth.isCurrentSession() && Number.isSafeInteger(id) && id > 0 &&
+    ids.length === 1 && ids[0] === String(id)) || inject(Router).parseUrl('/cafes');
 }
 
 export function platformGuard() {

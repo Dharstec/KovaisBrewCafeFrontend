@@ -2,6 +2,7 @@ import { Component, HostListener, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationStart, Router, RouterOutlet } from '@angular/router';
 import { CommonModule, DOCUMENT } from '@angular/common';
+import { PlatformHeaderComponent } from './layout/platform-header.component';
 import { TopbarComponent } from './layout/topbar.component';
 import { ToastComponent } from './shared/toast/toast.component';
 import { PrintHostComponent } from './shared/print-host/print-host.component';
@@ -15,7 +16,7 @@ import { BillingStore } from './core/state/billing.store';
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, TopbarComponent, ToastComponent, PrintHostComponent, ReceiptChoiceComponent],
+  imports: [CommonModule, RouterOutlet, PlatformHeaderComponent, TopbarComponent, ToastComponent, PrintHostComponent, ReceiptChoiceComponent],
   templateUrl: './app.component.html',
 })
 export class AppComponent {

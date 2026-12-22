@@ -26,7 +26,9 @@ export const sessionInterceptor: HttpInterceptorFn = (req, next) => {
     if (!auth.isCurrentSession(session)) return throwError(sessionChanged);
     const headers: Record<string, string> = {};
     if (session.token) headers['Authorization'] = `Bearer ${session.token}`;
-    if (session.shopId) headers['X-Shop-Id'] = session.shopId;
+    const path = req.url.slice(environment.apiUrl.length);
+    const outletRequest = /^\/(shops|users|create|roles)(\/|\?|$)/.test(path);
+    if (session.shopId && (!auth.isSuperAdmin() || outletRequest)) headers['X-Shop-Id'] = session.shopId;
 
     const authReq = Object.keys(headers).length ? req.clone({ setHeaders: headers }) : req;
     return next(authReq).pipe(
@@ -41,8 +43,7 @@ export const sessionInterceptor: HttpInterceptorFn = (req, next) => {
                 router.navigate(['/login']);
             } else if (error.status === 403 && error.error?.code === 'SHOP_UNAVAILABLE') {
                 if (auth.isSuperAdmin()) {
-                    auth.setOutletUnavailable(true);
-                    auth.notifyShopsChanged();
+                    auth.clearOutlet();
                     router.navigate(['/cafes']);
                 } else {
                     // An older client may still have the former café-wide selection.

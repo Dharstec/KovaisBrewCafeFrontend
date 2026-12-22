@@ -1,6 +1,6 @@
 <div class="up-wrap">
 
-  <!-- Header -->
+  <a *ngIf="isSuperAdmin" class="back" routerLink="/cafes">← Cafés</a>
   <div class="up-header">
     <div>
       <p class="up-cafe" *ngIf="currentShop as outlet">{{ outlet.cafe_name }}</p>
@@ -22,7 +22,7 @@
     </div>
     <label class="up-filter" *ngIf="activeTab === 'users' && currentShop as outlet">
       <ng-container *ngIf="hasOtherOutlets; else singleOutlet">
-        Show
+        <span>Show</span>
         <select class="up-input" aria-label="Filter users by outlet" [(ngModel)]="outletFilter"
                 [disabled]="editingUserId !== null || showCreateForm">
           <option [ngValue]="null">All outlets</option>

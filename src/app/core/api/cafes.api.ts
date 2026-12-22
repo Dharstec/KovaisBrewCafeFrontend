@@ -16,9 +16,6 @@ export interface Cafe {
   admin_email: string | null;
   shops: Outlet[];
   user_count: number;
-  bill_count: number;
-  sales: number;
-  last_sale_at: string | null;
 }
 
 export interface OutletDetails { name: string; phone: string; address: string; }

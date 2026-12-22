@@ -204,63 +204,8 @@
   .grow { flex: 1; }
 }
 
-.form-foot {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 14px;
-}
-
-.upper { text-transform: uppercase; }
-
-/* ── Receipt preview ── */
-.receipt-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px;
-  gap: 16px;
-  align-items: start;
-}
-
-.preview-wrap {
-  position: sticky;
-  top: calc(var(--topbar-height) + 12px);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.paper {
-  width: 232px;
-  padding: 14px 12px 18px;
-  background: #fff;
-  border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-md);
-  font-family: 'Courier New', monospace;
-  font-size: 11px;
-  color: #000;
-  text-align: center;
-
-  &__name { font-size: 14px; font-weight: 800; margin-bottom: 4px; }
-  &__line { line-height: 1.45; word-break: break-word; }
-  &__line.strong { font-weight: 800; margin-top: 6px; }
-  &__rule { border-top: 1px dashed #000; margin: 8px 0; }
-  &__row, &__total { display: flex; justify-content: space-between; text-align: left; }
-  &__total {
-    margin: 6px 0;
-    padding: 3px 4px;
-    border-block: 2px solid #000;
-    font-size: 14px;
-    font-weight: 800;
-  }
-}
-
-.account { max-width: 520px; display: flex; flex-direction: column; gap: 12px; }
-.account > p { margin-bottom: 0; }
-
 @media (max-width: 760px) {
   .usb-actions { width: 100%; max-width: none; }
-  .receipt-grid { grid-template-columns: minmax(0, 1fr); }
-  .preview-wrap { position: static; align-items: center; }
-  .paper { max-width: 100%; overflow-wrap: anywhere; }
   .seg button { height: auto; min-height: 38px; padding: 4px 8px; white-space: normal; }
   .sticky-actions {
     flex-wrap: wrap;

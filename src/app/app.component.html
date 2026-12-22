@@ -1,12 +1,17 @@
-<app-topbar *ngIf="showHeader"></app-topbar>
-
-<router-outlet></router-outlet>
-
-<app-toast></app-toast>
-
-@if (printer.pendingBill() !== null) {
-  <app-receipt-choice></app-receipt-choice>
+@if (showHeader) {
+  @if (auth.isSuperAdmin()) {
+    <app-platform-header></app-platform-header>
+  } @else {
+    <app-topbar></app-topbar>
+  }
 }
 
-<!-- receipts and reports for the browser print dialog -->
-<app-print-host></app-print-host>
+<router-outlet></router-outlet>
+<app-toast></app-toast>
+
+@if (!auth.isSuperAdmin()) {
+  @if (printer.pendingBill() !== null) {
+    <app-receipt-choice></app-receipt-choice>
+  }
+  <app-print-host></app-print-host>
+}

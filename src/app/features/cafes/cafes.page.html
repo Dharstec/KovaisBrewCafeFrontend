@@ -47,7 +47,7 @@
         <table>
           <thead><tr>
             <th>Café &amp; first admin</th><th>Subscription</th><th>Plan &amp; expiry</th>
-            <th>Outlets &amp; users</th><th>Lifetime sales</th><th><span class="visually-hidden">Actions</span></th>
+            <th>Outlets &amp; users</th><th><span class="visually-hidden">Actions</span></th>
           </tr></thead>
           <tbody>
             @for (c of visible; track c.id) {
@@ -62,8 +62,6 @@
                 <td data-label="Plan"><div>{{ c.plan }}<small>{{ c.expires_on ? (c.expires_on | date:'d MMM y') : 'No expiry' }}</small></div></td>
                 <td data-label="Outlets &amp; users"><div>{{ enabledCount(c) }} of {{ c.shops.length }} enabled
                   <small>{{ c.user_count }} {{ c.user_count === 1 ? 'user' : 'users' }}</small></div></td>
-                <td data-label="Lifetime sales"><div><strong>{{ money.format(c.sales) }}</strong>
-                  <small>{{ c.bill_count | number }} {{ c.bill_count === 1 ? 'bill' : 'bills' }}</small></div></td>
                 <td class="manage">
                   <div class="actions">
                     <button type="button" (click)="show('manage', c)" [attr.aria-label]="'Manage ' + c.name">Manage</button>
@@ -78,7 +76,7 @@
               </tr>
               @if (expandedId === c.id) {
                 <tr class="outlets">
-                  <td colspan="6">
+                  <td colspan="5">
                     <section [id]="'outlets-' + c.id" [attr.aria-labelledby]="'outlets-title-' + c.id">
                       <div class="outlet-head">
                         <h2 [id]="'outlets-title-' + c.id">Outlets <span>· {{ c.name }}</span></h2>
@@ -96,7 +94,7 @@
                             <div class="outlet-info">
                               <div>
                                 <strong>{{ shop.name }}</strong>
-                                <small>{{ shop.code }}{{ shop.is_active && shop.id === currentShopId ? ' · Current outlet' : '' }}</small>
+                                <small>{{ shop.code }}</small>
                               </div>
                               <span class="badge" [attr.data-state]="shop.is_active ? 'Enabled' : 'Disabled'">
                                 {{ shop.is_active ? 'Enabled' : 'Disabled' }}
@@ -105,8 +103,7 @@
                             <div class="actions" role="group" [attr.aria-label]="shop.name + ' ' + shop.code">
                               @if (shop.is_active) {
                                 <button type="button" (click)="enter(c, shop.id, 'users')">Users</button>
-                                <button type="button" (click)="enter(c, shop.id, 'settings')">Details</button>
-                                <button type="button" (click)="enter(c, shop.id, 'billing')">Open POS</button>
+                                <button type="button" (click)="enter(c, shop.id, 'details')">Details</button>
                               }
                               <button type="button" class="change-access" [class.danger]="shop.is_active"
                                       (click)="show('outletAccess', c, shop.id)">
@@ -185,13 +182,13 @@
             </button>
           </div>
         } @else if (mode === 'access') {
-          <p>{{ c.is_active ? 'All staff will be signed out of every outlet. Bills and records will be kept.' :
+          <p>{{ c.is_active ? 'All staff will be signed out of every outlet. All accounts and records will be kept.' :
             c.expired ? 'This plan has expired. You will also need to extend the expiry date before staff can sign in.' :
             'Staff can sign in again at enabled outlets. Disabled outlets will stay disabled.' }}</p>
         } @else if (mode === 'outletAccess' && selectedOutlet) {
           <div class="target"><strong>{{ selectedOutlet.name }}</strong><small>{{ selectedOutlet.code }}</small></div>
           @if (selectedOutlet.is_active) {
-            <p>Staff at this outlet will be signed out. Billing will stop here. Users, bills and sales history will be kept.</p>
+            <p>Staff will be signed out and this outlet will stop accepting orders. All accounts and records will be kept.</p>
             @if (enabledCount(c) === 1) {
               <p class="notice">This is the last enabled outlet. No staff can sign in to this café until an outlet is enabled.</p>
             }

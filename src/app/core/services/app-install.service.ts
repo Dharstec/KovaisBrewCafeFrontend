@@ -24,7 +24,7 @@ export class AppInstallService {
       updates.versionUpdates.pipe(takeUntilDestroyed()).subscribe(event => {
         if (event.type !== 'VERSION_READY') return;
         this.updateReady.set(true);
-        this.toasts.info('Update ready', 'Finish the current order, then reopen the app or update from your account menu.');
+        this.toasts.info('Update ready', 'Save your work, then reopen the app or update from your account menu.');
       });
     }
     if (window.matchMedia('(display-mode: standalone)').matches) return;

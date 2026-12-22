@@ -1,6 +1,6 @@
 import { Component, Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideCharts, withDefaultRegisterables } from 'ng2-charts';
@@ -285,15 +285,15 @@ describe('Pages render with realistic data', () => {
   it('outlet admins can set up the device but cannot edit the outlet profile', async () => {
     localStorage.setItem('user', JSON.stringify({ role_type: 'Admin', shop_id: 1 }));
     const { f, el, c } = await render(SettingsPage);
-    f.ngZone!.run(() => c.setTab('receipt'));
+    await f.ngZone!.run(() => TestBed.inject(Router).navigateByUrl('/settings?tab=receipt'));
     await settle(f);
     expect(c.tab).toBe('printer');
     expect(el.textContent).not.toContain('Receipt details');
     expect(el.textContent).toContain('How this device prints');
   });
 
-  it('Super Admin settings show printer, receipt and password tabs', async () => {
-    localStorage.setItem('user', JSON.stringify({ role_type: 'Admin', is_super_admin: true, shop_id: null }));
+  it('outlet settings retain device printing and password changes', async () => {
+    localStorage.setItem('user', JSON.stringify({ role_type: 'Admin', shop_id: 1 }));
     const { f, el, c } = await render(SettingsPage);
     expect(el.textContent).toContain('How this device prints');
     c.setMethod('rawbt');
@@ -301,14 +301,11 @@ describe('Pages render with realistic data', () => {
     expect(c.dirty).toBeTrue();
     c.onPaperChange(80);
     expect(c.s.columns).toBe(48);
-    f.ngZone!.run(() => c.setTab('receipt'));   // as a click would
-    await settle(f);
-    expect(el.textContent).toContain('Printed on every receipt');
-    expect(el.querySelector('.paper')?.textContent).toContain('Saravanampatti');
     f.ngZone!.run(() => c.setTab('account'));   // as a click would
     await settle(f);
-    c.currentPassword = 'old-password'; c.newPassword = 'new-password-1'; c.confirmPassword = 'new-password-1';
-    expect(c.canChangePassword).toBeTrue();
+    expect(el.querySelectorAll('input[type="password"]').length).toBe(3);
+    expect(el.textContent).toContain('Change your password');
+    expect(el.textContent).not.toContain('How this device prints');
   });
 
   it('menu lists items, opens the editor with add-ons and the categories tab', async () => {
